@@ -1,6 +1,6 @@
 import { initBackend } from '@/storage/backend';
-import { settingsRepo, eventRepo, noteRepo, reminderRepo, scheduleRepo } from '@/storage/repositories';
-import { settingsStore, eventsStore, notesStore, remindersStore, schedulesStore, statusStore, viewStore } from '@/app/stores';
+import { settingsRepo, eventRepo, noteRepo, reminderRepo, scheduleRepo, householdServiceRepo, householdEntryRepo, householdPaymentRepo, householdServiceSettingsRepo } from '@/storage/repositories';
+import { settingsStore, eventsStore, notesStore, remindersStore, schedulesStore, statusStore, viewStore, householdServicesStore, householdEntriesStore, householdPaymentsStore, householdServiceSettingsStore } from '@/app/stores';
 import { loadPhotos } from './photoService';
 import { startTicker } from './ticker';
 import { describeError } from '@/storage/errors';
@@ -25,18 +25,23 @@ export async function bootstrap(): Promise<void> {
   }
   let loadError: string | undefined = error;
   try {
-    const [settings, events, notes, reminders, schedules] = await Promise.all([
+    const [settings, events, notes, reminders, schedules, householdServices, householdEntries, householdPayments, householdServiceSettings] = await Promise.all([
       settingsRepo.load(),
       eventRepo.list(),
       noteRepo.list(),
       reminderRepo.list(),
       scheduleRepo.list(),
+      householdServiceRepo.list(), householdEntryRepo.list(), householdPaymentRepo.list(), householdServiceSettingsRepo.list(),
     ]);
     settingsStore.set(settings);
     eventsStore.set(events);
     notesStore.set(notes);
     remindersStore.set(reminders);
     schedulesStore.set(schedules);
+    householdServicesStore.set(householdServices);
+    householdEntriesStore.set(householdEntries);
+    householdPaymentsStore.set(householdPayments);
+    householdServiceSettingsStore.set(householdServiceSettings);
     await loadPhotos();
   } catch (e) {
     loadError = describeError(e);

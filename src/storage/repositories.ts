@@ -1,4 +1,4 @@
-import type { PhotoMeta, CalendarEvent, Note, Reminder, Schedule, Settings } from '@/types';
+import type { PhotoMeta, CalendarEvent, Note, Reminder, Schedule, Settings, HouseholdService, HouseholdDailyEntry, HouseholdPayment, HouseholdServiceSettings } from '@/types';
 import { getBackend } from './backend';
 import type { StoreName } from './db';
 import { normalizeSettings } from '@/settings/settings';
@@ -18,6 +18,10 @@ export const eventRepo = makeRepo<CalendarEvent>('events');
 export const noteRepo = makeRepo<Note>('notes');
 export const reminderRepo = makeRepo<Reminder>('reminders');
 export const scheduleRepo = makeRepo<Schedule>('schedules');
+export const householdServiceRepo = makeRepo<HouseholdService>('householdServices');
+export const householdEntryRepo = makeRepo<HouseholdDailyEntry>('householdEntries');
+export const householdPaymentRepo = makeRepo<HouseholdPayment>('householdPayments');
+export const householdServiceSettingsRepo = makeRepo<HouseholdServiceSettings>('householdServiceSettings');
 
 const SETTINGS_KEY = 'app';
 
@@ -65,6 +69,10 @@ export interface RestorePayload {
   notes: Note[];
   reminders: Reminder[];
   schedules: Schedule[];
+  householdServices?: HouseholdService[];
+  householdEntries?: HouseholdDailyEntry[];
+  householdPayments?: HouseholdPayment[];
+  householdServiceSettings?: HouseholdServiceSettings[];
 }
 
 /** Replaces configuration/content atomically. Photos are untouched. */
@@ -75,5 +83,9 @@ export async function restoreContent(payload: RestorePayload): Promise<void> {
     notes: payload.notes,
     reminders: payload.reminders,
     schedules: payload.schedules,
+    householdServices: payload.householdServices ?? [],
+    householdEntries: payload.householdEntries ?? [],
+    householdPayments: payload.householdPayments ?? [],
+    householdServiceSettings: payload.householdServiceSettings ?? [],
   });
 }

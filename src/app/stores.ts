@@ -1,9 +1,9 @@
 import { createStore } from './store';
-import type { Settings, PhotoMeta, CalendarEvent, Note, Reminder, Schedule, AppStatus, ActiveReminder } from '@/types';
+import type { Settings, PhotoMeta, CalendarEvent, Note, Reminder, Schedule, AppStatus, ActiveReminder, HouseholdService, HouseholdDailyEntry, HouseholdPayment, HouseholdServiceSettings } from '@/types';
 import { DEFAULT_SETTINGS } from '@/settings/settings';
 
 export type Screen = 'loading' | 'setup' | 'manage' | 'frame';
-export type Tab = 'frame' | 'photos' | 'calendar' | 'notes' | 'reminders' | 'schedule' | 'settings';
+export type Tab = 'frame' | 'photos' | 'calendar' | 'notes' | 'reminders' | 'household' | 'schedule' | 'settings';
 
 export const settingsStore = createStore<Settings>(DEFAULT_SETTINGS);
 export const photosStore = createStore<PhotoMeta[]>([]);
@@ -11,6 +11,10 @@ export const eventsStore = createStore<CalendarEvent[]>([]);
 export const notesStore = createStore<Note[]>([]);
 export const remindersStore = createStore<Reminder[]>([]);
 export const schedulesStore = createStore<Schedule[]>([]);
+export const householdServicesStore = createStore<HouseholdService[]>([]);
+export const householdEntriesStore = createStore<HouseholdDailyEntry[]>([]);
+export const householdPaymentsStore = createStore<HouseholdPayment[]>([]);
+export const householdServiceSettingsStore = createStore<HouseholdServiceSettings[]>([]);
 export const statusStore = createStore<AppStatus>({ ready: false, storage: 'indexeddb', persisted: null });
 export const viewStore = createStore<{ screen: Screen; tab: Tab }>({ screen: 'loading', tab: 'frame' });
 export const activeRemindersStore = createStore<ActiveReminder[]>([]);

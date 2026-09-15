@@ -6,6 +6,9 @@ import { clockParts } from '@/clock/clockFormat';
 import { nextEvent } from '@/calendar/calendarLogic';
 import { frameNotes } from '@/notes/notesLogic';
 import { formatWeekday, formatLongDate, formatClockTime, parseDateKey, relativeDayLabel } from '@/utils/time';
+import { useStore } from '@/app/store';
+import { householdEntriesStore, householdPaymentsStore, householdServicesStore } from '@/app/stores';
+import { toDateKey } from '@/utils/time';
 
 function DashClock({ settings }: { settings: Settings }) {
   const now = useClock(settings.showSeconds);
@@ -32,6 +35,17 @@ export function DashboardMode({ photos, events, notes, settings }: { photos: Pho
   const next = useMemo(() => nextEvent(events, now), [events, now]);
   const note = useMemo(() => frameNotes(notes, now)[0] ?? null, [notes, now]);
   const nextDay = next ? parseDateKey(next.date) : null;
+  const householdServices = useStore(householdServicesStore);
+  const householdEntries = useStore(householdEntriesStore);
+  const householdPayments = useStore(householdPaymentsStore);
+  const householdNotice = useMemo(() => {
+    if (!settings.showHouseholdOnFrame) return null;
+    const today = toDateKey(now);
+    const leave = householdEntries.find((e) => e.date === today && (e.attendance === 'LEAVE' || e.attendance === 'ABSENT'));
+    if (leave) return `${householdServices.find((s) => s.id === leave.serviceId)?.name ?? 'Household service'} is away today`;
+    const pending = householdPayments.find((p) => p.status !== 'PAID');
+    return pending ? `${householdServices.find((s) => s.id === pending.serviceId)?.name ?? 'Household'} payment pending` : null;
+  }, [settings.showHouseholdOnFrame, now, householdEntries, householdPayments, householdServices]);
   return (
     <div className="mode dashboard-mode">
       <div className="dash-photo">
@@ -53,6 +67,7 @@ export function DashboardMode({ photos, events, notes, settings }: { photos: Pho
             <div className="db-empty">No upcoming events</div>
           )}
         </div>
+        {householdNotice && <div className="dash-block"><div className="db-label">Household</div><div className="db-msg">{householdNotice}</div></div>}
         <div className="dash-block">
           <div className="db-label">Note</div>
           {note ? (

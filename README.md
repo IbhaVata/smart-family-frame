@@ -166,6 +166,9 @@ See `AUTOSTART.md` for starting the frame automatically after login.
 - **Reminders:** create, edit, delete, enable/disable; repeat None / Daily / Weekly / Monthly /
   Yearly. When due, a large overlay is shown until dismissed (auto-dismisses after 15 minutes).
   Each occurrence fires exactly once, even across reloads.
+- **Household:** a local monthly register for staff attendance, recurring deliveries, quantities,
+  variable daily amounts, transparent salary calculations, payment status/history and quick daily
+  entry. Household payment reminders use the existing reminder engine.
 - **Smart scheduler:** time windows per weekday selecting PHOTOS, CLOCK, CALENDAR, NOTES,
   DASHBOARD or NIGHT. Deterministic priority: reminder overlay → manual override → highest-priority
   schedule (tie: shorter window, then name) → default mode. **Cross-midnight windows work**
@@ -225,6 +228,7 @@ src/
   reminders/                Recurrence + due logic (pure), page, overlay
   scheduler/                Scheduling rules (pure), page with timeline
   settings/                 Settings defaults/validation, backup format, settings page
+  household/                Household calculations, monthly calendar, quick entry and payments
   storage/                  IndexedDB (idb) with in-memory fallback, repositories
   services/                 Data services, photo import/object-URL cache, ticker, demo data,
                             display/hardware abstraction, bootstrap
@@ -252,7 +256,7 @@ npm test
 Covers: slideshow next/previous/shuffle/reconcile, photo interval validation, scheduler daytime,
 cross-midnight, overlaps and disabled schedules, reminder repeats (daily/weekly/monthly/yearly),
 due detection and no double-firing, settings normalisation, clock/date formatting, calendar and
-notes logic, backup validation.
+notes logic, household salary/delivery/payment calculations, backup/restore and storage behavior.
 
 ## 9. Troubleshooting
 

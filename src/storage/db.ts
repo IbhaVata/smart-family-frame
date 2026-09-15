@@ -1,9 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { PhotoMeta, CalendarEvent, Note, Reminder, Schedule } from '@/types';
+import type { PhotoMeta, CalendarEvent, Note, Reminder, Schedule, HouseholdService, HouseholdDailyEntry, HouseholdPayment, HouseholdServiceSettings } from '@/types';
 import { StorageError, toStorageError } from './errors';
 
 export const DB_NAME = 'smart-family-frame';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export interface FrameDB extends DBSchema {
   photos: { key: string; value: PhotoMeta; indexes: { byCreatedAt: number } };
@@ -14,10 +14,14 @@ export interface FrameDB extends DBSchema {
   reminders: { key: string; value: Reminder };
   schedules: { key: string; value: Schedule };
   settings: { key: string; value: { key: string; value: unknown } };
+  householdServices: { key: string; value: HouseholdService };
+  householdEntries: { key: string; value: HouseholdDailyEntry };
+  householdPayments: { key: string; value: HouseholdPayment };
+  householdServiceSettings: { key: string; value: HouseholdServiceSettings };
 }
 
-export type StoreName = 'photos' | 'photoBlobs' | 'thumbnails' | 'events' | 'notes' | 'reminders' | 'schedules' | 'settings';
-export const ALL_STORES: StoreName[] = ['photos', 'photoBlobs', 'thumbnails', 'events', 'notes', 'reminders', 'schedules', 'settings'];
+export type StoreName = 'photos' | 'photoBlobs' | 'thumbnails' | 'events' | 'notes' | 'reminders' | 'schedules' | 'settings' | 'householdServices' | 'householdEntries' | 'householdPayments' | 'householdServiceSettings';
+export const ALL_STORES: StoreName[] = ['photos', 'photoBlobs', 'thumbnails', 'events', 'notes', 'reminders', 'schedules', 'settings', 'householdServices', 'householdEntries', 'householdPayments', 'householdServiceSettings'];
 
 let dbPromise: Promise<IDBPDatabase<FrameDB>> | null = null;
 
@@ -47,6 +51,10 @@ export function openFrameDB(): Promise<IDBPDatabase<FrameDB>> {
       if (!db.objectStoreNames.contains('reminders')) db.createObjectStore('reminders', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('schedules')) db.createObjectStore('schedules', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('householdServices')) db.createObjectStore('householdServices', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('householdEntries')) db.createObjectStore('householdEntries', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('householdPayments')) db.createObjectStore('householdPayments', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('householdServiceSettings')) db.createObjectStore('householdServiceSettings', { keyPath: 'id' });
     },
     blocked() {
       console.warn('[storage] database upgrade blocked by another open tab');

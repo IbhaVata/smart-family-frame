@@ -225,6 +225,13 @@ export function SettingsPage() {
       </div>
 
       <div className="card">
+        <h2>Household</h2>
+        <SettingRow title="Household notices on Dashboard" desc="Optionally show a small household notice in frame Dashboard mode. Financial details stay hidden. Off by default.">
+          <Toggle checked={settings.showHouseholdOnFrame} onChange={(v) => set('showHouseholdOnFrame', v)} />
+        </SettingRow>
+      </div>
+
+      <div className="card">
         <h2>Display</h2>
         <SettingRow title="Fullscreen" desc="Enter frame mode on the Acer monitor. Press Esc to exit.">
           <Button icon="fullscreen" onClick={() => void enterFrameMode()}>Enter frame mode</Button>
@@ -254,14 +261,14 @@ export function SettingsPage() {
         <SettingRow title="Demo data" desc="Adds sample events, notes, reminders, schedules and locally generated sample photos (only if you have no photos).">
           <Button onClick={() => setConfirmDemo(true)} disabled={busy}>Load demo data</Button>
         </SettingRow>
-        <SettingRow title="Backup" desc="Download a JSON file with settings, calendar, notes, reminders, schedules and the photo list. Photo files themselves are NOT included in V1.">
+        <SettingRow title="Backup" desc="Download a JSON file with settings, calendar, notes, reminders, schedules, household records and the photo list. Photo files themselves are NOT included.">
           <Button icon="download" onClick={downloadBackup}>Download backup</Button>
         </SettingRow>
-        <SettingRow title="Restore" desc="Replace settings, calendar, notes, reminders and schedules from a backup file. Photos are not touched.">
+        <SettingRow title="Restore" desc="Replace settings, calendar, notes, reminders, schedules and household records from a backup file. Photos are not touched.">
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void pickRestore(e.target.files[0])} />
           <Button icon="restore" onClick={() => fileRef.current?.click()}>Choose backup file…</Button>
         </SettingRow>
-        <SettingRow title="Reset smart frame" desc="Deletes ALL photos, events, notes, reminders, schedules and settings on this Mac and returns to first-time setup.">
+        <SettingRow title="Reset smart frame" desc="Deletes ALL photos, events, notes, reminders, schedules, household records and settings on this Mac and returns to first-time setup.">
           <Button variant="danger" icon="warning" onClick={() => setConfirmReset(true)}>RESET SMART FRAME</Button>
         </SettingRow>
       </div>
@@ -299,6 +306,7 @@ export function SettingsPage() {
                 <li>{pendingRestore.backup.notes.length} notes</li>
                 <li>{pendingRestore.backup.reminders.length} reminders</li>
                 <li>{pendingRestore.backup.schedules.length} schedules</li>
+                <li>{pendingRestore.backup.householdServices.length} household services</li>
                 <li>Settings</li>
               </ul>
               {pendingRestore.warnings.map((w) => <div key={w} className="form-info">{w}</div>)}

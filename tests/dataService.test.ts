@@ -72,4 +72,21 @@ describe('data services keep memory and IndexedDB in sync', () => {
     expect(stores.settingsStore.get().setupComplete).toBe(true);
     expect(stores.activeRemindersStore.get()).toHaveLength(0);
   });
+
+  it('backup -> restore round trips household services, entries, settings and payments', async () => {
+    const service = await svc.saveHouseholdService(
+      { name: 'Milk', type: 'MILK', vendorName: 'Vendor', startDate: '2026-09-01', paymentType: 'PER_UNIT', rate: 70, status: 'ACTIVE', notes: '' },
+      { deductionMethod: 'NO_DEDUCTION', customDailyDeduction: 0, scheduleDays: [0,1,2,3,4,5,6], defaultQuantity: 0.5, unit: 'litre' },
+    );
+    await svc.saveHouseholdEntry({ serviceId: service.id, date: '2026-09-15', delivery: 'DELIVERED', quantity: 0.5, note: '' });
+    await svc.saveHouseholdPayment({ serviceId: service.id, month: '2026-09', expectedAmount: 35, status: 'PAID', paidAmount: 35, paymentDate: '2026-10-01', note: '' });
+    const backup = svc.buildBackup();
+    await svc.deleteHouseholdService(service.id);
+    expect(stores.householdServicesStore.get()).toHaveLength(0);
+    await svc.applyRestore(backup);
+    expect(stores.householdServicesStore.get()[0]?.name).toBe('Milk');
+    expect(stores.householdEntriesStore.get()[0]?.quantity).toBe(0.5);
+    expect(stores.householdServiceSettingsStore.get()[0]?.unit).toBe('litre');
+    expect(stores.householdPaymentsStore.get()[0]?.status).toBe('PAID');
+  });
 });

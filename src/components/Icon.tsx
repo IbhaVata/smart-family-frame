@@ -3,7 +3,7 @@ import type { SVGProps } from 'react';
 export type IconName =
   | 'frame' | 'photo' | 'calendar' | 'note' | 'bell' | 'schedule' | 'settings' | 'heart' | 'heart-filled'
   | 'trash' | 'pin' | 'plus' | 'play' | 'pause' | 'prev' | 'next' | 'close' | 'upload' | 'check' | 'fullscreen'
-  | 'exit' | 'edit' | 'moon' | 'sun' | 'clock' | 'eye' | 'download' | 'restore' | 'warning' | 'dashboard' | 'chevron-left' | 'chevron-right';
+  | 'exit' | 'edit' | 'moon' | 'sun' | 'clock' | 'eye' | 'download' | 'restore' | 'warning' | 'dashboard' | 'household' | 'chevron-left' | 'chevron-right';
 
 const paths: Record<IconName, string> = {
   frame: 'M3 5h18v14H3z M7 9h10v6H7z',
@@ -36,6 +36,7 @@ const paths: Record<IconName, string> = {
   restore: 'M3 12a9 9 0 1 0 3-6.7 M3 3v5h5',
   warning: 'M12 3l10 18H2z M12 10v4 M12 18h.01',
   dashboard: 'M3 4h8v7H3z M13 4h8v4h-8z M13 11h8v9h-8z M3 14h8v6H3z',
+  household: 'M3 11l9-8 9 8 M5 10v11h14V10 M9 21v-7h6v7',
   'chevron-left': 'M15 18l-6-6 6-6',
   'chevron-right': 'M9 18l6-6-6-6',
 };

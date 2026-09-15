@@ -1,4 +1,4 @@
-import type { CalendarEvent, Note, Reminder, Schedule, Settings } from '@/types';
+import type { CalendarEvent, Note, Reminder, Schedule, Settings, HouseholdService, HouseholdDailyEntry, HouseholdPayment, HouseholdServiceSettings } from '@/types';
 import { eventsStore, notesStore, remindersStore, schedulesStore, settingsStore, toast, activeRemindersStore } from '@/app/stores';
 import { eventRepo, noteRepo, reminderRepo, scheduleRepo, settingsRepo, restoreContent, photoRepo } from '@/storage/repositories';
 import { newId } from '@/utils/id';
@@ -10,6 +10,9 @@ import { createBackup } from '@/settings/backup';
 import { photosStore } from '@/app/stores';
 import { deleteFrameDB } from '@/storage/db';
 import { revokeAllPhotoUrls } from './photoService';
+import { getBackend } from '@/storage/backend';
+import { householdServicesStore, householdEntriesStore, householdPaymentsStore, householdServiceSettingsStore } from '@/app/stores';
+import { householdEntryRepo, householdPaymentRepo } from '@/storage/repositories';
 
 type Repo<T extends { id: string }> = { put: (item: T) => Promise<void>; remove: (id: string) => Promise<void> };
 
@@ -175,6 +178,51 @@ export async function saveSchedules(list: Schedule[]): Promise<void> {
   tickNow();
 }
 
+/* ---- Household ---- */
+const householdEntryCrud = makeCrud(householdEntriesStore, householdEntryRepo, 'household record');
+const householdPaymentCrud = makeCrud(householdPaymentsStore, householdPaymentRepo, 'household payment');
+
+export type HouseholdServiceDraft = Omit<HouseholdService, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
+export async function saveHouseholdService(draft: HouseholdServiceDraft, settings: Omit<HouseholdServiceSettings, 'id' | 'serviceId'>): Promise<HouseholdService> {
+  const now = Date.now();
+  const existing = draft.id ? householdServicesStore.get().find((s) => s.id === draft.id) : undefined;
+  const service: HouseholdService = { ...draft, id: existing?.id ?? newId(), name: draft.name.trim(), vendorName: draft.vendorName.trim(), notes: draft.notes.trim(), createdAt: existing?.createdAt ?? now, updatedAt: now };
+  const config: HouseholdServiceSettings = { ...settings, id: service.id, serviceId: service.id, scheduleDays: Array.from(new Set(settings.scheduleDays)).sort() };
+  const prevServices = householdServicesStore.get();
+  const prevSettings = householdServiceSettingsStore.get();
+  householdServicesStore.set(prevServices.some((s) => s.id === service.id) ? prevServices.map((s) => s.id === service.id ? service : s) : [...prevServices, service]);
+  householdServiceSettingsStore.set(prevSettings.some((s) => s.serviceId === service.id) ? prevSettings.map((s) => s.serviceId === service.id ? config : s) : [...prevSettings, config]);
+  try {
+    await getBackend().putMany([{ store: 'householdServices', value: service }, { store: 'householdServiceSettings', value: config }]);
+  } catch (e) {
+    householdServicesStore.set(prevServices); householdServiceSettingsStore.set(prevSettings); fail(e, 'Saving the household service');
+  }
+  tickNow();
+  return service;
+}
+export async function deleteHouseholdService(id: string): Promise<void> {
+  const entries = householdEntriesStore.get().filter((e) => e.serviceId === id);
+  const payments = householdPaymentsStore.get().filter((p) => p.serviceId === id);
+  const config = householdServiceSettingsStore.get().find((s) => s.serviceId === id);
+  await getBackend().deleteMany([
+    { store: 'householdServices', key: id }, ...entries.map((e) => ({ store: 'householdEntries' as const, key: e.id })),
+    ...payments.map((p) => ({ store: 'householdPayments' as const, key: p.id })), ...(config ? [{ store: 'householdServiceSettings' as const, key: config.id }] : []),
+  ]);
+  householdServicesStore.set((x) => x.filter((s) => s.id !== id));
+  householdEntriesStore.set((x) => x.filter((e) => e.serviceId !== id));
+  householdPaymentsStore.set((x) => x.filter((p) => p.serviceId !== id));
+  householdServiceSettingsStore.set((x) => x.filter((s) => s.serviceId !== id));
+}
+export type HouseholdEntryDraft = Omit<HouseholdDailyEntry, 'id' | 'updatedAt'>;
+export async function saveHouseholdEntry(draft: HouseholdEntryDraft): Promise<HouseholdDailyEntry> {
+  const id = `${draft.serviceId}:${draft.date}`;
+  return householdEntryCrud.save({ ...draft, id, updatedAt: Date.now() });
+}
+export const deleteHouseholdEntry = householdEntryCrud.remove;
+export async function saveHouseholdPayment(draft: Omit<HouseholdPayment, 'id' | 'updatedAt'>): Promise<HouseholdPayment> {
+  return householdPaymentCrud.save({ ...draft, id: `${draft.serviceId}:${draft.month}`, updatedAt: Date.now() });
+}
+
 /* ---- Settings ---- */
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   const prev = settingsStore.get();
@@ -198,13 +246,14 @@ export function buildBackup(): BackupFile {
     reminders: remindersStore.get(),
     schedules: schedulesStore.get(),
     photos: photosStore.get(),
+    householdServices: householdServicesStore.get(), householdEntries: householdEntriesStore.get(), householdPayments: householdPaymentsStore.get(), householdServiceSettings: householdServiceSettingsStore.get(),
   });
 }
 
 export async function applyRestore(backup: BackupFile): Promise<void> {
   const settings: Settings = { ...backup.settings, setupComplete: true };
   try {
-    await restoreContent({ settings, events: backup.events, notes: backup.notes, reminders: backup.reminders, schedules: backup.schedules });
+    await restoreContent({ settings, events: backup.events, notes: backup.notes, reminders: backup.reminders, schedules: backup.schedules, householdServices: backup.householdServices, householdEntries: backup.householdEntries, householdPayments: backup.householdPayments, householdServiceSettings: backup.householdServiceSettings });
   } catch (e) {
     fail(e, 'Restoring the backup');
   }
@@ -213,6 +262,7 @@ export async function applyRestore(backup: BackupFile): Promise<void> {
   notesStore.set(backup.notes);
   remindersStore.set(backup.reminders);
   schedulesStore.set(backup.schedules);
+  householdServicesStore.set(backup.householdServices); householdEntriesStore.set(backup.householdEntries); householdPaymentsStore.set(backup.householdPayments); householdServiceSettingsStore.set(backup.householdServiceSettings);
   activeRemindersStore.set([]);
   tickNow();
 }

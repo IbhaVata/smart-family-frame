@@ -27,6 +27,7 @@ export interface Settings {
   showSeconds: boolean;
   showDate: boolean;
   nightModeType: NightModeType;
+  showHouseholdOnFrame: boolean;
 }
 
 export interface PhotoMeta {
@@ -99,6 +100,64 @@ export interface ActiveReminder {
   reminder: Reminder;
   occurrenceAt: number;
   shownAt: number;
+}
+
+export const HOUSEHOLD_SERVICE_TYPES = ['MAID', 'COOK', 'DRIVER', 'MILK', 'NEWSPAPER', 'VEGETABLES', 'WATER_CAN', 'CAR_WASH', 'LAUNDRY', 'CUSTOM'] as const;
+export type HouseholdServiceType = (typeof HOUSEHOLD_SERVICE_TYPES)[number];
+export type HouseholdPaymentType = 'MONTHLY_FIXED' | 'PER_DAY' | 'PER_DELIVERY' | 'PER_UNIT' | 'CUSTOM';
+export type HouseholdServiceStatus = 'ACTIVE' | 'PAUSED' | 'STOPPED';
+export type HouseholdAttendance = 'PRESENT' | 'LEAVE' | 'PAID_LEAVE' | 'ABSENT' | 'HALF_DAY' | 'NOT_SCHEDULED';
+export type HouseholdDeliveryStatus = 'DELIVERED' | 'NOT_DELIVERED';
+export type HouseholdDeductionMethod = 'NO_DEDUCTION' | 'CALENDAR_DAYS' | 'WORKING_DAYS' | 'CUSTOM_DAILY';
+export type HouseholdPaymentStatus = 'UNPAID' | 'PAID' | 'PARTIALLY_PAID';
+
+export interface HouseholdService {
+  id: string;
+  name: string;
+  type: HouseholdServiceType;
+  vendorName: string;
+  startDate: string;
+  endDate?: string;
+  paymentType: HouseholdPaymentType;
+  rate: number;
+  status: HouseholdServiceStatus;
+  notes: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface HouseholdDailyEntry {
+  id: string;
+  serviceId: string;
+  date: string;
+  attendance?: HouseholdAttendance;
+  delivery?: HouseholdDeliveryStatus;
+  quantity?: number;
+  amount?: number;
+  note: string;
+  updatedAt: number;
+}
+
+export interface HouseholdPayment {
+  id: string;
+  serviceId: string;
+  month: string;
+  expectedAmount: number;
+  status: HouseholdPaymentStatus;
+  paidAmount: number;
+  paymentDate?: string;
+  note: string;
+  updatedAt: number;
+}
+
+export interface HouseholdServiceSettings {
+  id: string;
+  serviceId: string;
+  deductionMethod: HouseholdDeductionMethod;
+  customDailyDeduction: number;
+  scheduleDays: number[];
+  defaultQuantity: number;
+  unit: string;
 }
 
 export type StorageKind = 'indexeddb' | 'memory';

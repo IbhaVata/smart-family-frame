@@ -10,6 +10,7 @@ import { NotesPage } from '@/notes/NotesPage';
 import { RemindersPage } from '@/reminders/RemindersPage';
 import { SchedulePage } from '@/scheduler/SchedulePage';
 import { SettingsPage } from '@/settings/SettingsPage';
+import { HouseholdPage } from '@/household/HouseholdPage';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
@@ -18,6 +19,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'calendar', label: 'Calendar', icon: 'calendar' },
   { id: 'notes', label: 'Notes', icon: 'note' },
   { id: 'reminders', label: 'Reminders', icon: 'bell' },
+  { id: 'household', label: 'Household', icon: 'household' },
   { id: 'schedule', label: 'Schedule', icon: 'schedule' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
@@ -34,6 +36,8 @@ function Page({ tab }: { tab: Tab }) {
       return <NotesPage />;
     case 'reminders':
       return <RemindersPage />;
+    case 'household':
+      return <HouseholdPage />;
     case 'schedule':
       return <SchedulePage />;
     case 'settings':

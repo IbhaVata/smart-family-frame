@@ -1,10 +1,10 @@
-import type { Settings, CalendarEvent, Note, Reminder, Schedule, PhotoMeta, RepeatRule } from '@/types';
+import type { Settings, CalendarEvent, Note, Reminder, Schedule, PhotoMeta, RepeatRule, HouseholdService, HouseholdDailyEntry, HouseholdPayment, HouseholdServiceSettings } from '@/types';
 import { FRAME_MODES, REPEAT_RULES } from '@/types';
 import { normalizeSettings } from './settings';
 import { isValidDateKey, HHMM_RE } from '@/utils/time';
 
 export const BACKUP_FORMAT = 'smart-family-frame-backup';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
 /**
  * V1 backup contains configuration and content, plus PHOTO METADATA ONLY.
@@ -22,6 +22,10 @@ export interface BackupFile {
   reminders: Reminder[];
   schedules: Schedule[];
   photos: PhotoMeta[];
+  householdServices: HouseholdService[];
+  householdEntries: HouseholdDailyEntry[];
+  householdPayments: HouseholdPayment[];
+  householdServiceSettings: HouseholdServiceSettings[];
 }
 
 export interface BackupSource {
@@ -31,6 +35,10 @@ export interface BackupSource {
   reminders: Reminder[];
   schedules: Schedule[];
   photos: PhotoMeta[];
+  householdServices?: HouseholdService[];
+  householdEntries?: HouseholdDailyEntry[];
+  householdPayments?: HouseholdPayment[];
+  householdServiceSettings?: HouseholdServiceSettings[];
 }
 
 export function createBackup(src: BackupSource, now: Date = new Date()): BackupFile {
@@ -46,6 +54,10 @@ export function createBackup(src: BackupSource, now: Date = new Date()): BackupF
     reminders: src.reminders,
     schedules: src.schedules,
     photos: src.photos,
+    householdServices: src.householdServices ?? [],
+    householdEntries: src.householdEntries ?? [],
+    householdPayments: src.householdPayments ?? [],
+    householdServiceSettings: src.householdServiceSettings ?? [],
   };
 }
 
@@ -134,6 +146,42 @@ function checkPhoto(v: unknown, i: number, errors: string[]): v is PhotoMeta {
   return bad.length === 0;
 }
 
+function checkHouseholdService(v: unknown, i: number, errors: string[]): v is HouseholdService {
+  if (!isObj(v)) { errors.push(`Household service #${i + 1} is not an object.`); return false; }
+  const required = ['id', 'name', 'type', 'vendorName', 'startDate', 'paymentType', 'status', 'notes'];
+  const bad = required.filter((k) => !isStr(v[k]));
+  if (!isNum(v.rate)) bad.push('rate');
+  if (!isNum(v.createdAt)) bad.push('createdAt');
+  if (!isNum(v.updatedAt)) bad.push('updatedAt');
+  if (v.endDate !== undefined && !isStr(v.endDate)) bad.push('endDate');
+  if (bad.length) errors.push(`Household service #${i + 1} has invalid fields: ${bad.join(', ')}.`);
+  return bad.length === 0;
+}
+function checkHouseholdEntry(v: unknown, i: number, errors: string[]): v is HouseholdDailyEntry {
+  if (!isObj(v)) { errors.push(`Household entry #${i + 1} is not an object.`); return false; }
+  const bad = ['id', 'serviceId', 'date', 'note'].filter((k) => !isStr(v[k]));
+  if (!isNum(v.updatedAt)) bad.push('updatedAt');
+  if (v.quantity !== undefined && !isNum(v.quantity)) bad.push('quantity');
+  if (v.amount !== undefined && !isNum(v.amount)) bad.push('amount');
+  if (bad.length) errors.push(`Household entry #${i + 1} has invalid fields: ${bad.join(', ')}.`);
+  return bad.length === 0;
+}
+function checkHouseholdPayment(v: unknown, i: number, errors: string[]): v is HouseholdPayment {
+  if (!isObj(v)) { errors.push(`Household payment #${i + 1} is not an object.`); return false; }
+  const bad = ['id', 'serviceId', 'month', 'status', 'note'].filter((k) => !isStr(v[k]));
+  for (const k of ['expectedAmount', 'paidAmount', 'updatedAt']) if (!isNum(v[k])) bad.push(k);
+  if (bad.length) errors.push(`Household payment #${i + 1} has invalid fields: ${bad.join(', ')}.`);
+  return bad.length === 0;
+}
+function checkHouseholdSettings(v: unknown, i: number, errors: string[]): v is HouseholdServiceSettings {
+  if (!isObj(v)) { errors.push(`Household settings #${i + 1} is not an object.`); return false; }
+  const bad = ['id', 'serviceId', 'deductionMethod', 'unit'].filter((k) => !isStr(v[k]));
+  for (const k of ['customDailyDeduction', 'defaultQuantity']) if (!isNum(v[k])) bad.push(k);
+  if (!Array.isArray(v.scheduleDays)) bad.push('scheduleDays');
+  if (bad.length) errors.push(`Household settings #${i + 1} has invalid fields: ${bad.join(', ')}.`);
+  return bad.length === 0;
+}
+
 function checkList<T>(value: unknown, label: string, check: (v: unknown, i: number, errors: string[]) => v is T, errors: string[]): T[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
@@ -170,6 +218,10 @@ export function validateBackup(json: unknown): BackupValidation {
   const reminders = checkList(json.reminders, 'reminders', checkReminder, errors);
   const schedules = checkList(json.schedules, 'schedules', checkSchedule, errors);
   const photos = checkList(json.photos, 'photos', checkPhoto, errors);
+  const householdServices = checkList(json.householdServices, 'householdServices', checkHouseholdService, errors);
+  const householdEntries = checkList(json.householdEntries, 'householdEntries', checkHouseholdEntry, errors);
+  const householdPayments = checkList(json.householdPayments, 'householdPayments', checkHouseholdPayment, errors);
+  const householdServiceSettings = checkList(json.householdServiceSettings, 'householdServiceSettings', checkHouseholdSettings, errors);
 
   if (errors.length) return { ok: false, errors };
 
@@ -191,6 +243,10 @@ export function validateBackup(json: unknown): BackupValidation {
       reminders,
       schedules,
       photos,
+      householdServices,
+      householdEntries,
+      householdPayments,
+      householdServiceSettings,
     },
   };
 }

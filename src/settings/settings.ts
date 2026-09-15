@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showSeconds: false,
   showDate: true,
   nightModeType: 'clock',
+  showHouseholdOnFrame: false,
 };
 
 const TRANSITIONS: TransitionStyle[] = ['fade', 'crossfade', 'none'];
@@ -82,6 +83,7 @@ export function normalizeSettings(input: unknown): Settings {
     showSeconds: bool(raw.showSeconds, DEFAULT_SETTINGS.showSeconds),
     showDate: bool(raw.showDate, DEFAULT_SETTINGS.showDate),
     nightModeType: pick(raw.nightModeType, NIGHT_TYPES, DEFAULT_SETTINGS.nightModeType),
+    showHouseholdOnFrame: bool(raw.showHouseholdOnFrame, DEFAULT_SETTINGS.showHouseholdOnFrame),
   };
 }
 
