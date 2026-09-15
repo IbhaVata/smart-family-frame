@@ -1,0 +1,87 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { PhotoMeta, CalendarEvent, Note, Reminder, Schedule } from '@/types';
+import { StorageError, toStorageError } from './errors';
+
+export const DB_NAME = 'smart-family-frame';
+export const DB_VERSION = 1;
+
+export interface FrameDB extends DBSchema {
+  photos: { key: string; value: PhotoMeta; indexes: { byCreatedAt: number } };
+  photoBlobs: { key: string; value: { id: string; blob: Blob } };
+  thumbnails: { key: string; value: { id: string; blob: Blob } };
+  events: { key: string; value: CalendarEvent };
+  notes: { key: string; value: Note };
+  reminders: { key: string; value: Reminder };
+  schedules: { key: string; value: Schedule };
+  settings: { key: string; value: { key: string; value: unknown } };
+}
+
+export type StoreName = 'photos' | 'photoBlobs' | 'thumbnails' | 'events' | 'notes' | 'reminders' | 'schedules' | 'settings';
+export const ALL_STORES: StoreName[] = ['photos', 'photoBlobs', 'thumbnails', 'events', 'notes', 'reminders', 'schedules', 'settings'];
+
+let dbPromise: Promise<IDBPDatabase<FrameDB>> | null = null;
+
+function hasIndexedDB(): boolean {
+  try {
+    return typeof indexedDB !== 'undefined' && indexedDB !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function openFrameDB(): Promise<IDBPDatabase<FrameDB>> {
+  if (dbPromise) return dbPromise;
+  if (!hasIndexedDB()) {
+    return Promise.reject(new StorageError('unavailable', 'IndexedDB is not available in this browser.'));
+  }
+  dbPromise = openDB<FrameDB>(DB_NAME, DB_VERSION, {
+    upgrade(db) {
+      if (!db.objectStoreNames.contains('photos')) {
+        const photos = db.createObjectStore('photos', { keyPath: 'id' });
+        photos.createIndex('byCreatedAt', 'createdAt');
+      }
+      if (!db.objectStoreNames.contains('photoBlobs')) db.createObjectStore('photoBlobs', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('thumbnails')) db.createObjectStore('thumbnails', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('events')) db.createObjectStore('events', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('notes')) db.createObjectStore('notes', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('reminders')) db.createObjectStore('reminders', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('schedules')) db.createObjectStore('schedules', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+    },
+    blocked() {
+      console.warn('[storage] database upgrade blocked by another open tab');
+    },
+    blocking() {
+      // Another tab wants to upgrade; close so it can proceed. Next access reopens.
+      dbPromise?.then((db) => db.close()).catch(() => undefined);
+      dbPromise = null;
+    },
+    terminated() {
+      dbPromise = null;
+    },
+  }).catch((e) => {
+    dbPromise = null;
+    throw toStorageError(e, 'Opening the local database');
+  });
+  return dbPromise;
+}
+
+/** Deletes the whole database (used by RESET). Closes the connection first. */
+export async function deleteFrameDB(): Promise<void> {
+  if (dbPromise) {
+    try {
+      const db = await dbPromise;
+      db.close();
+    } catch {
+      /* ignore */
+    }
+    dbPromise = null;
+  }
+  if (!hasIndexedDB()) return;
+  await new Promise<void>((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(DB_NAME);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(toStorageError(req.error, 'Resetting the local database'));
+    req.onblocked = () => resolve(); // will complete once other tabs close
+  });
+}

@@ -1,0 +1,79 @@
+import type { PhotoMeta, CalendarEvent, Note, Reminder, Schedule, Settings } from '@/types';
+import { getBackend } from './backend';
+import type { StoreName } from './db';
+import { normalizeSettings } from '@/settings/settings';
+
+function makeRepo<T extends { id: string }>(store: StoreName) {
+  return {
+    list: () => getBackend().getAll<T>(store),
+    get: (id: string) => getBackend().get<T>(store, id),
+    put: (item: T) => getBackend().put(store, item),
+    putMany: (items: T[]) => getBackend().putMany(items.map((value) => ({ store, value }))),
+    remove: (id: string) => getBackend().delete(store, id),
+    clear: () => getBackend().clear([store]),
+  };
+}
+
+export const eventRepo = makeRepo<CalendarEvent>('events');
+export const noteRepo = makeRepo<Note>('notes');
+export const reminderRepo = makeRepo<Reminder>('reminders');
+export const scheduleRepo = makeRepo<Schedule>('schedules');
+
+const SETTINGS_KEY = 'app';
+
+export const settingsRepo = {
+  async load(): Promise<Settings> {
+    const row = await getBackend().get<{ key: string; value: unknown }>('settings', SETTINGS_KEY);
+    return normalizeSettings(row?.value);
+  },
+  async save(settings: Settings): Promise<void> {
+    await getBackend().put('settings', { key: SETTINGS_KEY, value: settings });
+  },
+};
+
+export const photoRepo = {
+  list: () => getBackend().getAll<PhotoMeta>('photos'),
+  get: (id: string) => getBackend().get<PhotoMeta>('photos', id),
+  updateMeta: (meta: PhotoMeta) => getBackend().put('photos', meta),
+  /** Writes metadata, full-size blob and thumbnail together. */
+  add: (meta: PhotoMeta, blob: Blob, thumb: Blob | null) =>
+    getBackend().putMany([
+      { store: 'photos', value: meta },
+      { store: 'photoBlobs', value: { id: meta.id, blob } },
+      ...(thumb ? [{ store: 'thumbnails' as StoreName, value: { id: meta.id, blob: thumb } }] : []),
+    ]),
+  remove: (id: string) =>
+    getBackend().deleteMany([
+      { store: 'photos', key: id },
+      { store: 'photoBlobs', key: id },
+      { store: 'thumbnails', key: id },
+    ]),
+  async getBlob(id: string): Promise<Blob | null> {
+    const row = await getBackend().get<{ id: string; blob: Blob }>('photoBlobs', id);
+    return row?.blob ?? null;
+  },
+  async getThumbnail(id: string): Promise<Blob | null> {
+    const row = await getBackend().get<{ id: string; blob: Blob }>('thumbnails', id);
+    return row?.blob ?? null;
+  },
+  clear: () => getBackend().clear(['photos', 'photoBlobs', 'thumbnails']),
+};
+
+export interface RestorePayload {
+  settings: Settings;
+  events: CalendarEvent[];
+  notes: Note[];
+  reminders: Reminder[];
+  schedules: Schedule[];
+}
+
+/** Replaces configuration/content atomically. Photos are untouched. */
+export async function restoreContent(payload: RestorePayload): Promise<void> {
+  await getBackend().replaceStores({
+    settings: [{ key: SETTINGS_KEY, value: payload.settings }],
+    events: payload.events,
+    notes: payload.notes,
+    reminders: payload.reminders,
+    schedules: payload.schedules,
+  });
+}
