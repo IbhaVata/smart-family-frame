@@ -237,6 +237,8 @@ src/
   utils/                    Time/date, file validation, ids
 tests/                      Vitest unit tests (business logic)
 QA_CHECKLIST.md             Manual test plan
+HOUSEHOLD_REAL_WORLD_TEST.md Manual Household and real-monitor checklist
+RELIABILITY_REPORT.md       Verified V1 reliability evidence and remaining checks
 AUTOSTART.md                Starting the frame automatically on the Mac
 RECOVERY.md                 What to do when something goes wrong (restart, ports, reinstall)
 FUTURE.md                   V2 architecture (phone app, cloud sync, ARM hardware)

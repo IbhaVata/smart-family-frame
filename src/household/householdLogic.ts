@@ -1,11 +1,16 @@
-import type { HouseholdDailyEntry, HouseholdService, HouseholdServiceSettings } from '@/types';
+import type { HouseholdDailyEntry, HouseholdPayment, HouseholdPaymentStatus, HouseholdService, HouseholdServiceSettings } from '@/types';
 import { addDays, parseDateKey, toDateKey } from '@/utils/time';
 
 export interface HouseholdCalculation {
   amount: number;
+  deduction: number;
+  dailyRate: number;
+  eligibleDays: number;
   lines: string[];
   present: number;
   leave: number;
+  paidLeave: number;
+  halfDay: number;
   delivered: number;
   skipped: number;
   quantity: number;
@@ -52,12 +57,13 @@ export function calculateHouseholdMonth(service: HouseholdService, settings: Hou
   const entries = allEntries.filter((e) => e.serviceId === service.id && e.date.startsWith(`${month}-`) && eligible.has(e.date));
   const present = entries.filter((e) => e.attendance === 'PRESENT').length;
   const paidLeave = entries.filter((e) => e.attendance === 'PAID_LEAVE').length;
+  const halfDay = entries.filter((e) => e.attendance === 'HALF_DAY').length;
   const unpaid = entries.reduce((n, e) => n + (e.attendance === 'HALF_DAY' ? 0.5 : e.attendance === 'LEAVE' || e.attendance === 'ABSENT' ? 1 : 0), 0);
   const deliveredEntries = entries.filter((e) => e.delivery === 'DELIVERED');
   const delivered = deliveredEntries.length;
   const skipped = entries.filter((e) => e.delivery === 'NOT_DELIVERED').length;
   const quantity = deliveredEntries.reduce((n, e) => n + (e.quantity ?? settings.defaultQuantity ?? 1), 0);
-  const result = { amount: 0, lines: [] as string[], present, leave: unpaid, delivered, skipped, quantity };
+  const result = { amount: 0, deduction: 0, dailyRate: 0, eligibleDays: dates.length, lines: [] as string[], present, leave: unpaid, paidLeave, halfDay, delivered, skipped, quantity };
   if (dates.length === 0) return { ...result, lines: ['Service was not active in this month.'] };
 
   if (service.paymentType === 'MONTHLY_FIXED') {
@@ -74,10 +80,12 @@ export function calculateHouseholdMonth(service: HouseholdService, settings: Hou
     } else {
       const daily = settings.deductionMethod === 'CUSTOM_DAILY' ? settings.customDailyDeduction : service.rate / Math.max(1, divisor);
       deduction = daily * unpaid;
+      result.dailyRate = roundMoney(daily);
       result.lines.push(`${unpaid} unpaid day(s) × ${money(daily)} = ${money(deduction)} deduction`);
       if (paidLeave) result.lines.push(`${paidLeave} paid leave day(s): no deduction`);
     }
     result.amount = roundMoney(Math.max(0, base - deduction));
+    result.deduction = roundMoney(deduction);
   } else if (service.paymentType === 'PER_UNIT') {
     result.amount = roundMoney(deliveredEntries.reduce((n, e) => n + (e.amount ?? (e.quantity ?? settings.defaultQuantity) * service.rate), 0));
     result.lines.push(`${quantity} ${settings.unit || 'unit'} × ${money(service.rate)} (individual amounts override) = ${money(result.amount)}`);
@@ -103,4 +111,11 @@ export function validateHouseholdService(service: Pick<HouseholdService, 'name' 
   if (start && end && end < start) errors.push('End date must be after the start date.');
   if (!Number.isFinite(service.rate) || service.rate < 0) errors.push('Rate must be zero or more.');
   return errors;
+}
+
+export function calculatePaymentSummary(expectedAmount: number, payments: HouseholdPayment[]): { paid: number; remaining: number; status: HouseholdPaymentStatus } {
+  const paid = roundMoney(payments.reduce((sum, payment) => sum + Math.max(0, payment.paidAmount), 0));
+  const remaining = roundMoney(Math.max(0, expectedAmount - paid));
+  const status: HouseholdPaymentStatus = paid <= 0 ? 'UNPAID' : remaining <= 0 ? 'PAID' : 'PARTIALLY_PAID';
+  return { paid, remaining, status };
 }

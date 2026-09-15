@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeAll } from 'vitest';
+import { findDueReminders } from '@/reminders/reminderLogic';
 
 const backendMod = await import('@/storage/backend');
 const stores = await import('@/app/stores');
@@ -88,5 +89,36 @@ describe('data services keep memory and IndexedDB in sync', () => {
     expect(stores.householdEntriesStore.get()[0]?.quantity).toBe(0.5);
     expect(stores.householdServiceSettingsStore.get()[0]?.unit).toBe('litre');
     expect(stores.householdPaymentsStore.get()[0]?.status).toBe('PAID');
+  });
+
+  it('clears only one daily entry and keeps the service and other dates', async () => {
+    const service = stores.householdServicesStore.get()[0]!;
+    const first = await svc.saveHouseholdEntry({ serviceId: service.id, date: '2026-09-20', attendance: 'LEAVE', note: '' });
+    await svc.saveHouseholdEntry({ serviceId: service.id, date: '2026-09-21', attendance: 'PRESENT', note: '' });
+    await svc.deleteHouseholdEntry(first.id);
+    expect(stores.householdServicesStore.get().some((s) => s.id === service.id)).toBe(true);
+    expect(stores.householdEntriesStore.get().some((e) => e.date === '2026-09-20')).toBe(false);
+    expect(stores.householdEntriesStore.get().some((e) => e.date === '2026-09-21')).toBe(true);
+  });
+
+  it('stores partial and final payments as separate history records', async () => {
+    const service = stores.householdServicesStore.get()[0]!;
+    await svc.saveHouseholdPayment({ serviceId: service.id, month: '2026-10', expectedAmount: 100, status: 'PARTIALLY_PAID', paidAmount: 40, paymentDate: '2026-11-01', note: '' });
+    await svc.saveHouseholdPayment({ serviceId: service.id, month: '2026-10', expectedAmount: 100, status: 'PAID', paidAmount: 60, paymentDate: '2026-11-02', note: '' });
+    const history = stores.householdPaymentsStore.get().filter((p) => p.serviceId === service.id && p.month === '2026-10');
+    expect(history).toHaveLength(2);
+    expect(new Set(history.map((p) => p.id)).size).toBe(2);
+  });
+
+  it('creates household payment reminders in the normal reminder store without duplicates', async () => {
+    const before = stores.remindersStore.get().length;
+    const maid = await svc.saveHouseholdPaymentReminder({ name: 'Maid' }, '2026-09', 2850);
+    const milk = await svc.saveHouseholdPaymentReminder({ name: 'Milk Vendor' }, '2026-09', 175);
+    const duplicate = await svc.saveHouseholdPaymentReminder({ name: 'Maid' }, '2026-09', 2850);
+    expect(maid).toMatchObject({ title: 'Pay Maid', date: '2026-10-01', time: '09:00', repeat: 'NONE', enabled: true });
+    expect(milk.title).toBe('Pay Milk Vendor');
+    expect(duplicate.id).toBe(maid.id);
+    expect(stores.remindersStore.get()).toHaveLength(before + 2);
+    expect(findDueReminders([maid], new Date(2026, 9, 1, 9, 0))).toHaveLength(1);
   });
 });

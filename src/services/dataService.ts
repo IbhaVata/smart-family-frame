@@ -13,6 +13,7 @@ import { revokeAllPhotoUrls } from './photoService';
 import { getBackend } from '@/storage/backend';
 import { householdServicesStore, householdEntriesStore, householdPaymentsStore, householdServiceSettingsStore } from '@/app/stores';
 import { householdEntryRepo, householdPaymentRepo } from '@/storage/repositories';
+import { toDateKey } from '@/utils/time';
 
 type Repo<T extends { id: string }> = { put: (item: T) => Promise<void>; remove: (id: string) => Promise<void> };
 
@@ -220,7 +221,16 @@ export async function saveHouseholdEntry(draft: HouseholdEntryDraft): Promise<Ho
 }
 export const deleteHouseholdEntry = householdEntryCrud.remove;
 export async function saveHouseholdPayment(draft: Omit<HouseholdPayment, 'id' | 'updatedAt'>): Promise<HouseholdPayment> {
-  return householdPaymentCrud.save({ ...draft, id: `${draft.serviceId}:${draft.month}`, updatedAt: Date.now() });
+  return householdPaymentCrud.save({ ...draft, id: newId(), updatedAt: Date.now() });
+}
+export async function saveHouseholdPaymentReminder(service: Pick<HouseholdService, 'name'>, month: string, amount: number): Promise<Reminder> {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) throw new Error('Invalid household payment month.');
+  const date = toDateKey(new Date(Number(match[1]), Number(match[2]), 1));
+  const title = `Pay ${service.name}`;
+  const existing = remindersStore.get().find((r) => r.title === title && r.date === date && r.time === '09:00');
+  if (existing) return existing;
+  return saveReminder({ title, message: `Household payment for ${month}: ₹${amount.toFixed(2)}`, date, time: '09:00', repeat: 'NONE', enabled: true });
 }
 
 /* ---- Settings ---- */

@@ -543,6 +543,7 @@ input[type='range'] {
 .household-stats span { padding: 10px; border-radius: 10px; background: var(--bg-sunk); color: var(--ink-2); font-size: 13px; }
 .household-stats strong { display: block; color: var(--ink); font-size: 18px; margin-top: 2px; }
 .household-card details summary { cursor: pointer; color: var(--accent-hover); font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.calculation-lines { border-left: 3px solid var(--accent); padding-left: 12px; display: flex; flex-direction: column; gap: 3px; }
 .quick-service { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: 12px; }
 .quick-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
 .quick-buttons button { border: 1px solid var(--line); background: var(--bg-elev); border-radius: 999px; padding: 8px 12px; font-size: 13px; font-weight: 650; }
@@ -552,12 +553,16 @@ input[type='range'] {
 .household-calendar .ev { font-size: 10px; }
 .household-total { display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
 .household-total strong, .household-payable strong { font-size: 24px; color: var(--accent-hover); }
+.payment-balance { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.payment-balance span { background: var(--bg-sunk); border-radius: 10px; padding: 10px; color: var(--ink-2); font-size: 13px; }
+.payment-balance strong { display: block; color: var(--ink); font-size: 18px; }
 
 @media (max-width: 760px) {
   .household-cards { grid-template-columns: 1fr; }
   .household-calendar .month-cell { min-height: 75px; }
   .household-calendar .ev { display: none; }
   .household-stats { grid-template-columns: 1fr; }
+  .payment-balance { grid-template-columns: 1fr; }
 }
 .section-title {
   font-size: 13px;
