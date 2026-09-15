@@ -1,0 +1,59 @@
+rules_version = '2';
+
+// Smart Family Frame V2 — Firebase Storage security rules.
+//
+// Layout: families/{familyId}/photos/{frameId}/{photoId}.{ext}
+// Encoding the destination frameId directly into the path (rather than only in the Firestore metadata
+// doc) lets these rules authorize a download with a single, cheap cross-service Firestore lookup on the
+// frame doc, instead of needing to read the photo's own metadata doc first. See V2_SECURITY.md.
+//
+// "Cross-service rules" (the `firestore.get(...)` calls below) require Storage and Firestore to be in
+// the SAME Firebase project's (default) database — true for every setup this project documents. See
+// FIREBASE_SETUP.md if you ever split them into separate projects.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isActiveFamilyMember(familyId) {
+      let member = firestore.get(/databases/(default)/documents/families/$(familyId)/members/$(request.auth.uid));
+      return isSignedIn() && member != null && member.data.status == 'ACTIVE';
+    }
+
+    function isFrameDevice(frameId) {
+      let frame = firestore.get(/databases/(default)/documents/frames/$(frameId));
+      return isSignedIn() && frame != null && frame.data.deviceUid == request.auth.uid;
+    }
+
+    function frameBelongsToFamily(frameId, familyId) {
+      let frame = firestore.get(/databases/(default)/documents/frames/$(frameId));
+      return frame != null && frame.data.familyId == familyId;
+    }
+
+    function isAllowedPhoto() {
+      return request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    match /families/{familyId}/photos/{frameId}/{fileName} {
+      allow read: if isActiveFamilyMember(familyId) || isFrameDevice(frameId);
+      // `resource == null` means no object currently exists at this path. Cloud Storage has no true
+      // in-place content replacement — re-uploading to an existing path is ALSO evaluated as `create`
+      // (not `update`; `update` only fires for metadata-only changes like setCustomMetadata), so the
+      // immutability check belongs here, not in a separate `allow update` clause (which would never
+      // actually run for a re-upload — caught by firebase-tests/storage.rules.test.ts).
+      allow create: if isActiveFamilyMember(familyId) && frameBelongsToFamily(frameId, familyId) && isAllowedPhoto() && resource == null;
+      allow update: if false; // metadata-only changes: never needed, photos are otherwise immutable
+      allow delete: if isActiveFamilyMember(familyId);
+    }
+
+    // Default deny for everything else (WhatsApp-ingested media is written server-side via the Admin
+    // SDK, which bypasses these rules, to the SAME path convention above).
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

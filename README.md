@@ -1,5 +1,9 @@
 # Smart Digital Family Frame — V1
 
+> **Looking for cloud sync, the Family phone app, or WhatsApp photo sharing?** That's V2, layered on top
+> of everything below without changing it — start at [V2_README.md](V2_README.md). Nothing on this page
+> changes if you never set V2 up: the Frame works exactly as described here with zero configuration.
+
 ## QUICK START ON MY MAC
 
 The project folder is `~/Desktop/smart-family-frame`. Every command must be run from inside it,
@@ -235,13 +239,21 @@ src/
   hooks/                    useClock, useFrameUnits, useReminderEngine
   types/                    Domain types
   utils/                    Time/date, file validation, ids
+  cloud/                    V2 — optional cloud sync engine (pairing, photo/content sync, heartbeat)
 tests/                      Vitest unit tests (business logic)
 QA_CHECKLIST.md             Manual test plan
 HOUSEHOLD_REAL_WORLD_TEST.md Manual Household and real-monitor checklist
 RELIABILITY_REPORT.md       Verified V1 reliability evidence and remaining checks
 AUTOSTART.md                Starting the frame automatically on the Mac
 RECOVERY.md                 What to do when something goes wrong (restart, ports, reinstall)
-FUTURE.md                   V2 architecture (phone app, cloud sync, ARM hardware)
+FUTURE.md                   V2 architecture (phone app, cloud sync, ARM hardware) — now implemented, see V2_README.md
+
+--- V2 additions (see V2_README.md) ---
+shared/                      Household calc engine + V2 types shared by the Frame, functions/, family-app/
+functions/                   Cloud Functions (pairing, membership, photos, settings, WhatsApp)
+family-app/                  Family PWA — separate Vite project
+firebase-tests/              Security rules test suite (real Firestore/Storage emulators)
+firestore.rules, storage.rules, firestore.indexes.json, firebase.json
 ```
 
 **Design for portability:** UI (React), business logic (pure TypeScript modules with tests),

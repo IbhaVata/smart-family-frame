@@ -1,4 +1,5 @@
 import type { PhotoMeta, CalendarEvent, Note, Reminder, Schedule, Settings, HouseholdService, HouseholdDailyEntry, HouseholdPayment, HouseholdServiceSettings } from '@/types';
+import type { FrameIdentity, SyncQueueItem, CloudPhotoMap, SyncCursor, SyncDomain } from '../../shared/types';
 import { getBackend } from './backend';
 import type { StoreName } from './db';
 import { normalizeSettings } from '@/settings/settings';
@@ -61,6 +62,37 @@ export const photoRepo = {
     return row?.blob ?? null;
   },
   clear: () => getBackend().clear(['photos', 'photoBlobs', 'thumbnails']),
+};
+
+/* ---- V2 cloud sync bookkeeping ---- */
+
+const FRAME_IDENTITY_KEY = 'device';
+
+export const frameIdentityRepo = {
+  async load(): Promise<FrameIdentity | undefined> {
+    return getBackend().get<FrameIdentity>('frameIdentity', FRAME_IDENTITY_KEY);
+  },
+  async save(identity: FrameIdentity): Promise<void> {
+    await getBackend().put('frameIdentity', identity);
+  },
+};
+
+export const syncQueueRepo = makeRepo<SyncQueueItem>('syncQueue');
+
+export const cloudPhotoMapRepo = {
+  list: () => getBackend().getAll<CloudPhotoMap>('cloudPhotoMap'),
+  get: (cloudPhotoId: string) => getBackend().get<CloudPhotoMap>('cloudPhotoMap', cloudPhotoId),
+  put: (map: CloudPhotoMap) => getBackend().put('cloudPhotoMap', map),
+  remove: (cloudPhotoId: string) => getBackend().delete('cloudPhotoMap', cloudPhotoId),
+};
+
+export const syncCursorRepo = {
+  async get(domain: SyncDomain): Promise<SyncCursor | undefined> {
+    return getBackend().get<SyncCursor>('syncCursors', domain);
+  },
+  async set(domain: SyncDomain, lastSyncedAt: number): Promise<void> {
+    await getBackend().put('syncCursors', { domain, lastSyncedAt });
+  },
 };
 
 export interface RestorePayload {

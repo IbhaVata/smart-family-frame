@@ -13,10 +13,22 @@
     "test": "vitest run && npm run test:dst",
     "test:watch": "vitest",
     "icons": "node scripts/gen-icons.mjs",
-    "test:dst": "TZ=America/New_York vitest run tests/dst.torture.test.ts"
+    "test:dst": "TZ=America/New_York vitest run tests/dst.torture.test.ts",
+    "firebase:emulators": "firebase emulators:start",
+    "test:rules": "firebase emulators:exec --project demo-smart-family-frame --only firestore,storage \"npm --prefix firebase-tests test\"",
+    "functions:install": "npm --prefix functions install",
+    "functions:build": "npm --prefix functions run build",
+    "functions:typecheck": "npm --prefix functions run typecheck",
+    "functions:test": "npm --prefix functions test",
+    "family:install": "npm --prefix family-app install",
+    "family:dev": "npm --prefix family-app run dev",
+    "family:build": "npm --prefix family-app run build",
+    "family:typecheck": "npm --prefix family-app run typecheck"
   },
   "dependencies": {
+    "firebase": "^11.10.0",
     "idb": "^8.0.3",
+    "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

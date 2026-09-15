@@ -5,6 +5,7 @@ import { loadPhotos } from './photoService';
 import { startTicker, tickNow } from './ticker';
 import { describeError } from '@/storage/errors';
 import { wasFrameActive } from '@/frame/frameSession';
+import { startSyncEngine } from '@/cloud/syncEngine';
 
 /** Loads everything from local storage into the in-memory stores and decides which screen to show. */
 export async function bootstrap(): Promise<void> {
@@ -63,4 +64,8 @@ export async function bootstrap(): Promise<void> {
   // configured frame's settings.
   const screen = loadError ? 'manage' : !setupComplete ? 'setup' : wasFrameActive() ? 'frame' : 'manage';
   viewStore.set({ screen, tab: 'frame' });
+  // V2 cloud sync: entirely optional and non-blocking. startSyncEngine() never throws (every failure
+  // path degrades to a "not configured"/"error" status) and is never awaited here, so a slow or
+  // unreachable Firebase project can never delay first paint or block Frame Mode.
+  void startSyncEngine().catch((e) => console.error('[bootstrap] sync engine failed to start', e));
 }

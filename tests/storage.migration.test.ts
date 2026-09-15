@@ -35,7 +35,7 @@ describe('IndexedDB v1 to v2 migration', () => {
     await createV1Database();
     const { openFrameDB, DB_VERSION } = await import('@/storage/db');
     const db = await openFrameDB();
-    expect(DB_VERSION).toBe(2);
+    expect(DB_VERSION).toBe(3);
     expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['householdServices', 'householdEntries', 'householdPayments', 'householdServiceSettings']));
     expect((await db.get('photos', 'photo-v1'))?.filename).toBe('family.jpg');
     expect(await (await db.get('photoBlobs', 'photo-v1'))!.blob.text()).toBe('old-photo');

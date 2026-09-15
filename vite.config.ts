@@ -4,6 +4,13 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
+  // Vite loads .env/.env.local from `envDir` and bakes the result into `import.meta.env` at transform
+  // time — Vitest's own `test.env` (process.env injection) runs too late to affect that. Point envDir at
+  // `tests/` (which never has .env files) specifically for Vitest runs (it sets process.env.VITEST),
+  // so tests/cloud.optionality.test.ts always sees the true "no Firebase configured" default regardless
+  // of a developer's own .env.local (real Firebase dev config, or FIREBASE_SETUP.md's emulator dummy
+  // values) sitting in the project root. `npm run dev` / `npm run build` are unaffected.
+  envDir: process.env.VITEST ? fileURLToPath(new URL('./tests', import.meta.url)) : undefined,
   plugins: [
     react(),
     VitePWA({
