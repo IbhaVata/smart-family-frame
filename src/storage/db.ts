@@ -59,10 +59,20 @@ export function openFrameDB(): Promise<IDBPDatabase<FrameDB>> {
     blocked() {
       console.warn('[storage] database upgrade blocked by another open tab');
     },
-    blocking() {
-      // Another tab wants to upgrade; close so it can proceed. Next access reopens.
+    blocking(_currentVersion, blockedVersion) {
+      // Another tab/window wants to open a versionchange transaction: either an upgrade (blockedVersion
+      // is that version number) or a full DELETE, i.e. RESET SMART FRAME (blockedVersion is null - a
+      // delete is requested at version null, same as an upgrade request). Close so it can proceed.
       dbPromise?.then((db) => db.close()).catch(() => undefined);
       dbPromise = null;
+      if (blockedVersion === null) {
+        // This window's data is about to be gone from disk because ANOTHER window reset the frame.
+        // Simply closing and letting the next storage call reopen (the upgrade case's behaviour) would
+        // silently recreate an empty database and write this window's still-live in-memory content
+        // straight back into it - undoing the other window's reset without either window noticing.
+        // Reload this window too, so it returns to Setup exactly like the window that reset did.
+        window.location.reload();
+      }
     },
     terminated() {
       dbPromise = null;

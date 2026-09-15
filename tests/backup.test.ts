@@ -72,3 +72,17 @@ describe('backup validation', () => {
     expect(backupFilename('***', new Date(2026, 8, 15))).toBe('frame-backup-20260915.json');
   });
 });
+
+describe('null description normalization (hand-edited backups)', () => {
+  it('normalises a null event description to an empty string instead of passing it through', () => {
+    const withNullDescription = JSON.parse(JSON.stringify(good));
+    withNullDescription.events[0].description = null;
+    const r = validateBackup(withNullDescription);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.backup.events[0]!.description).toBe('');
+      // Proves the value can safely be used the way the calendar editor uses it (draft.description.trim()).
+      expect(() => r.backup.events[0]!.description.trim()).not.toThrow();
+    }
+  });
+});

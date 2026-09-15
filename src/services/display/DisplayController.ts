@@ -33,6 +33,7 @@ type WakeLockSentinelLike = { release: () => Promise<void>; addEventListener: (t
 class BrowserDisplayController implements DisplayController {
   private sentinel: WakeLockSentinelLike | null = null;
   private wantWakeLock = false;
+  private pending: Promise<boolean> | null = null;
   private visibilityHandler = () => {
     if (document.visibilityState === 'visible' && this.wantWakeLock && !this.sentinel) {
       void this.acquireWakeLock();
@@ -96,23 +97,45 @@ class BrowserDisplayController implements DisplayController {
     document.addEventListener('visibilitychange', this.visibilityHandler);
     const nav = navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> } };
     if (!nav.wakeLock) return false;
-    try {
-      if (this.sentinel) return true;
-      const s = await nav.wakeLock.request('screen');
-      this.sentinel = s;
-      s.addEventListener('release', () => {
-        this.sentinel = null;
-      });
-      return true;
-    } catch (e) {
-      console.warn('[display] wake lock unavailable:', e);
-      return false;
-    }
+    if (this.sentinel) return true;
+    // Two overlapping calls (visibilitychange firing twice while a request is already in flight,
+    // or a StrictMode mount/unmount/mount) would otherwise each obtain a sentinel and only the
+    // second's reference survives, orphaning the first (never released). Share one in-flight
+    // request instead.
+    if (this.pending) return this.pending;
+    this.pending = (async () => {
+      try {
+        const s = await nav.wakeLock!.request('screen');
+        if (!this.wantWakeLock) {
+          // Released while the request was pending: don't hold onto a lock nobody wants anymore.
+          void s.release().catch(() => undefined);
+          return false;
+        }
+        if (this.sentinel) {
+          // Another call already won the race; release this redundant one instead of overwriting.
+          void s.release().catch(() => undefined);
+          return true;
+        }
+        this.sentinel = s;
+        s.addEventListener('release', () => {
+          this.sentinel = null;
+        });
+        return true;
+      } catch (e) {
+        console.warn('[display] wake lock unavailable:', e);
+        return false;
+      } finally {
+        this.pending = null;
+      }
+    })();
+    return this.pending;
   }
 
   async releaseWakeLock(): Promise<void> {
     this.wantWakeLock = false;
     document.removeEventListener('visibilitychange', this.visibilityHandler);
+    // If a request is still in flight, acquireWakeLock's own pending handler checks wantWakeLock
+    // once it resolves and releases the sentinel itself - nothing further to do here for that case.
     if (this.sentinel) {
       try {
         await this.sentinel.release();

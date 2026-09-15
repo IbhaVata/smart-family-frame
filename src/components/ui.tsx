@@ -94,20 +94,38 @@ export function SettingRow({ title, desc, children }: { title: string; desc?: st
 }
 
 /* ---- Modal ---- */
+// Stack of currently-open modals (top of stack = most recently opened), so that when several are
+// nested (e.g. a delete confirmation opened from an edit form) Escape only closes the front-most
+// one instead of every modal whose listener happens to be attached to the same document.
+const openModalStack: symbol[] = [];
+
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Keep the latest onClose without re-running the mount effect below on every parent re-render
+  // (e.g. a once-a-minute clock tick in a parent page): re-running it would re-focus the header's
+  // Close button mid-typing and hand the next Space/Enter to it, discarding whatever was being typed.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
+    const token = Symbol('modal');
+    openModalStack.push(token);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== 'Escape') return;
+      if (openModalStack[openModalStack.length - 1] !== token) return; // not the front-most modal
+      e.stopImmediatePropagation();
+      onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
-    const first = ref.current?.querySelector<HTMLElement>('input, textarea, select, button');
+    // Focus the first control inside the BODY (a real form field), never the header's Close button.
+    const first = ref.current?.querySelector<HTMLElement>('.modal-body input, .modal-body textarea, .modal-body select, .modal-body button');
     first?.focus();
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      const i = openModalStack.indexOf(token);
+      if (i !== -1) openModalStack.splice(i, 1);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally mount-only, see onCloseRef above
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref} style={wide ? { width: 'min(760px, 100%)' } : undefined}>

@@ -137,12 +137,31 @@ async function acquire(map: Map<string, UrlEntry>, id: string, load: (id: string
       return entry.url;
     } catch (e) {
       if (map.get(id) === entry) map.delete(id);
+      // A thrown error (e.g. the IndexedDB connection was mid-terminated by the browser - db.ts's
+      // terminated() handler exists precisely because Chrome does this) is a TRANSIENT failure, not
+      // proof the photo is gone. Record it so the caller can avoid permanently excluding this photo
+      // from the slideshow over something that will very likely succeed on the next try.
+      transientFailures.set(id, Date.now());
       console.error('[photos] failed to load blob', id, e);
       return null;
     }
   })();
   map.set(id, entry);
   return entry.promise;
+}
+
+const transientFailures = new Map<string, number>();
+const TRANSIENT_WINDOW_MS = 5000;
+
+/**
+ * True if `id` most recently resolved to null because of a thrown error rather than because the
+ * blob genuinely does not exist (photoRepo.getBlob/getThumbnail resolve to null, without throwing,
+ * for a photo that was actually deleted). Callers use this to distinguish "skip this photo forever"
+ * from "try again next time it comes up in rotation".
+ */
+export function wasTransientFailure(id: string): boolean {
+  const t = transientFailures.get(id);
+  return t !== undefined && Date.now() - t < TRANSIENT_WINDOW_MS;
 }
 
 function release(map: Map<string, UrlEntry>, id: string): void {

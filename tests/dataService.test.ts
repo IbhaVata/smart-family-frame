@@ -34,11 +34,43 @@ describe('data services keep memory and IndexedDB in sync', () => {
     backend.put = () => Promise.reject(new DOMException('quota', 'QuotaExceededError'));
     const before = stores.notesStore.get();
     await expect(svc.saveNote({ title: 'x', message: 'y', pinned: true })).rejects.toThrow(/out of storage space/);
-    expect(stores.notesStore.get()).toBe(before);
+    // Content equality, not reference identity: the rollback now targets only the failed item via a
+    // functional update (so concurrent writes to other items are never discarded), which legitimately
+    // produces a new array instance even when it ends up holding the same items as before.
+    expect(stores.notesStore.get()).toEqual(before);
     expect(stores.toastStore.get().some((t) => t.kind === 'error')).toBe(true);
     backend.put = original;
     await svc.saveNote({ title: 'ok', message: '', pinned: true });
     expect(stores.notesStore.get()).toHaveLength(1);
+  });
+
+  it('a failed write to one item does not roll back a concurrent successful write to a different item', async () => {
+    const a = await svc.saveEvent({ title: 'A', date: '2026-09-15', allDay: true, description: '' });
+    const backend = backendMod.getBackend();
+    const original = backend.put.bind(backend);
+    let resolveA: (() => void) | undefined;
+    const aPutGate = new Promise<void>((resolve) => { resolveA = resolve; });
+    // Make the write for B hang, then fail, while a concurrent write for A (issued afterwards, on the
+    // healthy path) is allowed to complete first - simulating the store-first reminder-trigger pattern
+    // where a slow/failing write for one entity overlaps a fast successful write for another.
+    let putCalls = 0;
+    backend.put = (store, value) => {
+      putCalls++;
+      if (putCalls === 1) {
+        return aPutGate.then(() => Promise.reject(new DOMException('boom', 'UnknownError')));
+      }
+      return original(store, value);
+    };
+    const bSave = svc.saveEvent({ id: a.id, title: 'B (will fail)', date: '2026-09-15', allDay: true, description: '' });
+    await svc.saveEvent({ title: 'C (independent, succeeds)', date: '2026-09-16', allDay: true, description: '' });
+    resolveA?.();
+    await expect(bSave).rejects.toThrow();
+    backend.put = original;
+    const titles = stores.eventsStore.get().map((e) => e.title).sort();
+    expect(titles).toEqual(['A', 'C (independent, succeeds)']); // B's failure rolled back only B/A's slot, C survived
+    await svc.deleteEvent(a.id);
+    const cId = stores.eventsStore.get().find((e) => e.title.startsWith('C'))?.id;
+    if (cId) await svc.deleteEvent(cId);
   });
 
   it('editing a reminder time resets its trigger memory; toggling enabled keeps it', async () => {

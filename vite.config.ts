@@ -45,7 +45,7 @@ export default defineConfig({
   preview: { port: 4400, strictPort: true },  // daily frame:  http://localhost:4400
   build: { target: 'es2020', sourcemap: false },
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
     environment: 'node',
   },
 });

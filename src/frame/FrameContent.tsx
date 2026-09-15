@@ -57,8 +57,10 @@ export function FrameContent({ override = null, className = '' }: { override?: F
   const ref = useFrameUnits<HTMLDivElement>();
   return (
     <div ref={ref} className={`frame-root ${res.overlay ? 'has-overlay' : ''} ${className}`} data-mode={res.baseMode}>
-      <ErrorBoundary compact>
-        <ModeView key={res.baseMode} mode={res.baseMode} />
+      {/* Keyed by mode: a render error in one mode must not wedge the fallback through every later
+          schedule change (the boundary itself would otherwise never reset). */}
+      <ErrorBoundary compact key={res.baseMode}>
+        <ModeView mode={res.baseMode} />
       </ErrorBoundary>
     </div>
   );

@@ -125,3 +125,34 @@ describe('slideshow ordering', () => {
     expect(back.order).toEqual(ids);
   });
 });
+
+describe('shuffle + loop: the preloaded "next" photo always matches what advance() actually shows', () => {
+  it('peekNextId at the loop boundary is exactly the photo advance() lands on, across many seeds and sizes', () => {
+    for (const n of [2, 3, 5, 10, 30]) {
+      const set = Array.from({ length: n }, (_, i) => `x${i}`);
+      for (let seed = 1; seed <= 60; seed++) {
+        const rng = seededRng(seed * 31 + n);
+        let s = createSlideshow(set, true, rng);
+        // Walk to the last index.
+        for (let i = 0; i < n - 1; i++) s = advance(s, { loop: true, shuffle: true, rng });
+        expect(s.index).toBe(n - 1);
+        const predicted = peekNextId(s, true);
+        const after = advance(s, { loop: true, shuffle: true, rng });
+        expect(currentId(after)).toBe(predicted);
+        expect(after.order.slice().sort()).toEqual(set.slice().sort());
+      }
+    }
+  });
+  it('toggling shuffle on (via reorder, as useSlideshow does on a settings change) keeps the prediction accurate even at the last index', () => {
+    const rng = seededRng(7);
+    let s = createSlideshow(ids, false, rng);
+    for (let i = 0; i < 3; i++) s = advance(s, { loop: true, shuffle: false, rng });
+    expect(s.index).toBe(3);
+    // useSlideshow always runs reorder() the moment the shuffle setting changes (before any later
+    // advance()), which is what actually (re)computes `upcoming` for the new mode.
+    s = reorder(s, true, rng);
+    const predicted = peekNextId(s, true);
+    const after = advance(s, { loop: true, shuffle: true, rng });
+    expect(currentId(after)).toBe(predicted);
+  });
+});

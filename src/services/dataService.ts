@@ -14,6 +14,7 @@ import { getBackend } from '@/storage/backend';
 import { householdServicesStore, householdEntriesStore, householdPaymentsStore, householdServiceSettingsStore } from '@/app/stores';
 import { householdEntryRepo, householdPaymentRepo } from '@/storage/repositories';
 import { toDateKey } from '@/utils/time';
+import { occurrenceOnDay } from '@/reminders/reminderLogic';
 
 type Repo<T extends { id: string }> = { put: (item: T) => Promise<void>; remove: (id: string) => Promise<void> };
 
@@ -26,25 +27,29 @@ function fail(e: unknown, context: string): never {
 function makeCrud<T extends { id: string }>(store: Store<T[]>, repo: Repo<T>, label: string) {
   return {
     async save(item: T): Promise<T> {
-      const prev = store.get();
-      const exists = prev.some((x) => x.id === item.id);
-      store.set(exists ? prev.map((x) => (x.id === item.id ? item : x)) : [...prev, item]);
+      const previousItem = store.get().find((x) => x.id === item.id);
+      store.set((list) => (previousItem !== undefined ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item]));
       try {
         await repo.put(item);
       } catch (e) {
-        store.set(prev);
+        // Roll back only THIS item via a functional update, not the whole list as it was before the
+        // call: a whole-list snapshot would erase any other change applied to the store while this
+        // write was in flight (e.g. a concurrent save of a different item that succeeded, or the
+        // reminder engine's store-first lastTriggeredAt write - see markReminderTriggered below,
+        // which relies on the in-memory value as its guard against double-firing).
+        store.set((list) => (previousItem !== undefined ? list.map((x) => (x.id === item.id ? previousItem : x)) : list.filter((x) => x.id !== item.id)));
         fail(e, `Saving the ${label}`);
       }
       tickNow();
       return item;
     },
     async remove(id: string): Promise<void> {
-      const prev = store.get();
-      store.set(prev.filter((x) => x.id !== id));
+      const removedItem = store.get().find((x) => x.id === id);
+      store.set((list) => list.filter((x) => x.id !== id));
       try {
         await repo.remove(id);
       } catch (e) {
-        store.set(prev);
+        if (removedItem) store.set((list) => (list.some((x) => x.id === id) ? list : [...list, removedItem]));
         fail(e, `Deleting the ${label}`);
       }
       tickNow();
@@ -106,7 +111,17 @@ export type ReminderDraft = Omit<Reminder, 'id' | 'createdAt' | 'updatedAt' | 'l
 export async function saveReminder(draft: ReminderDraft): Promise<Reminder> {
   const now = Date.now();
   const existing = draft.id ? remindersStore.get().find((r) => r.id === draft.id) : undefined;
-  const timeChanged = existing && (existing.date !== draft.date || existing.time !== draft.time || existing.repeat !== draft.repeat);
+  const previouslyShown = existing?.lastTriggeredAt ?? null;
+  // Keep the trigger memory only if the EDITED rule still produces that exact occurrence. A plain
+  // `date/time/repeat changed => reset` (the previous rule) also reset on edits that don't move the
+  // occurrence at all - e.g. adding Weekly repeat to an already-fired Once reminder, or correcting the
+  // first date of a repeating reminder - which re-showed a reminder the user had just dismissed,
+  // within the grace window, the instant they saved the edit (dataService already calls tickNow()).
+  // Comparing against the actual occurrence the new rule produces on that day is precise regardless of
+  // which fields changed.
+  const stillSameOccurrence =
+    previouslyShown !== null &&
+    occurrenceOnDay({ date: draft.date, time: draft.time, repeat: draft.repeat }, new Date(previouslyShown))?.getTime() === previouslyShown;
   const reminder: Reminder = {
     id: existing?.id ?? newId(),
     title: draft.title.trim(),
@@ -115,8 +130,7 @@ export async function saveReminder(draft: ReminderDraft): Promise<Reminder> {
     time: draft.time,
     repeat: draft.repeat,
     enabled: draft.enabled,
-    // Editing the time resets the trigger memory so the new time fires.
-    lastTriggeredAt: existing && !timeChanged ? existing.lastTriggeredAt : null,
+    lastTriggeredAt: stillSameOccurrence ? previouslyShown : null,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
@@ -284,7 +298,22 @@ export async function resetFrame(): Promise<void> {
     await photoRepo.clear();
     await deleteFrameDB();
   } catch (e) {
-    console.error('[reset] delete failed', e);
-    fail(e, 'Resetting the frame');
+    // A reset must be all-or-nothing from the UI's point of view. If deleteFrameDB() failed here, the
+    // photo stores may already be gone (photoRepo.clear() above succeeded) even though the rest of the
+    // database was not deleted, leaving memory and disk inconsistent (e.g. photosStore still lists
+    // photos whose blobs no longer exist). Clear every in-memory store so nothing in the UI can act on
+    // data that is gone, then reload unconditionally instead of leaving a half-wiped frame running.
+    console.error('[reset] delete failed, forcing a reload to recover', e);
+    photosStore.set([]);
+    eventsStore.set([]);
+    notesStore.set([]);
+    remindersStore.set([]);
+    schedulesStore.set([]);
+    activeRemindersStore.set([]);
+    householdServicesStore.set([]);
+    householdEntriesStore.set([]);
+    householdPaymentsStore.set([]);
+    householdServiceSettingsStore.set([]);
+    window.location.reload();
   }
 }

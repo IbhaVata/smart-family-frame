@@ -7,6 +7,15 @@ export interface SlideshowState {
   order: string[];
   /** Index into `order`. -1 when there are no photos. */
   index: number;
+  /**
+   * Precomputed order for the NEXT loop cycle (shuffle only), filled in as soon as playback lands on
+   * the last index. Without this, `peekNextId` can only guess at the loop boundary (it has to reuse
+   * the current, about-to-be-discarded order), while `advance` reshuffles at the moment of wrapping -
+   * so the "preloaded" layer the UI already mounted is almost never the photo that actually becomes
+   * current. Precomputing removes the mismatch: whichever photo `peekNextId` names IS what `advance`
+   * shows next.
+   */
+  upcoming?: string[];
 }
 
 export type Rng = () => number;
@@ -24,10 +33,20 @@ export function shuffleArray<T>(items: readonly T[], rng: Rng = Math.random): T[
   return out;
 }
 
+/** Attaches `upcoming` when playback is on the last index of a shuffled order longer than one photo. */
+function withUpcoming(state: SlideshowState, shuffle: boolean, rng: Rng): SlideshowState {
+  const n = state.order.length;
+  if (!shuffle || n <= 1 || state.index !== n - 1 || state.upcoming) return state;
+  const last = state.order[n - 1];
+  let upcoming = shuffleArray(state.order, rng);
+  if (upcoming[0] === last) upcoming = upcoming.slice(1).concat([upcoming[0]!]);
+  return { ...state, upcoming };
+}
+
 export function createSlideshow(ids: readonly string[], shuffle: boolean, rng: Rng = Math.random): SlideshowState {
   if (ids.length === 0) return EMPTY_SLIDESHOW;
   const order = shuffle ? shuffleArray(ids, rng) : ids.slice();
-  return { order, index: 0 };
+  return withUpcoming({ order, index: 0 }, shuffle, rng);
 }
 
 export function currentId(state: SlideshowState): string | null {
@@ -39,7 +58,9 @@ export function peekNextId(state: SlideshowState, loop: boolean): string | null 
   if (state.order.length === 0) return null;
   const n = state.index + 1;
   if (n < state.order.length) return state.order[n] ?? null;
-  return loop ? state.order[0] ?? null : null;
+  if (!loop) return null;
+  // Prefer the precomputed cycle so this always matches what advance() is about to show.
+  return state.upcoming?.[0] ?? state.order[0] ?? null;
 }
 
 export interface AdvanceOptions {
@@ -51,29 +72,33 @@ export interface AdvanceOptions {
 /** Moves to the next photo. At the end: loops (reshuffling when shuffle is on) or stays put. */
 export function advance(state: SlideshowState, opts: AdvanceOptions): SlideshowState {
   const n = state.order.length;
+  const rng = opts.rng ?? Math.random;
   if (n === 0) return EMPTY_SLIDESHOW;
-  if (n === 1) return { ...state, index: 0 };
-  if (state.index + 1 < n) return { ...state, index: state.index + 1 };
+  if (n === 1) return { order: state.order, index: 0 };
+  if (state.index + 1 < n) {
+    return withUpcoming({ order: state.order, index: state.index + 1 }, opts.shuffle, rng);
+  }
   if (!opts.loop) return state;
   if (opts.shuffle) {
+    // Reuse the cycle that was already computed when we arrived at the last index, so the photo
+    // shown here is exactly the one `peekNextId` named while it was still "next". Only reshuffle
+    // fresh if none exists (e.g. shuffle was switched on after we were already at the last photo).
     const last = state.order[n - 1];
-    let order = shuffleArray(state.order, opts.rng ?? Math.random);
-    // Avoid showing the same photo twice in a row across the loop boundary.
-    if (order[0] === last) {
-      order = order.slice(1).concat([order[0]!]);
-    }
-    return { order, index: 0 };
+    let order = state.upcoming ?? shuffleArray(state.order, rng);
+    if (order[0] === last) order = order.slice(1).concat([order[0]!]);
+    return withUpcoming({ order, index: 0 }, opts.shuffle, rng);
   }
-  return { ...state, index: 0 };
+  return withUpcoming({ order: state.order, index: 0 }, opts.shuffle, rng);
 }
 
 /** Moves to the previous photo. At the start: wraps to the end when looping, otherwise stays put. */
-export function retreat(state: SlideshowState, opts: Pick<AdvanceOptions, 'loop'>): SlideshowState {
+export function retreat(state: SlideshowState, opts: Pick<AdvanceOptions, 'loop'> & Partial<Pick<AdvanceOptions, 'shuffle' | 'rng'>>): SlideshowState {
   const n = state.order.length;
+  const rng = opts.rng ?? Math.random;
   if (n === 0) return EMPTY_SLIDESHOW;
-  if (state.index > 0) return { ...state, index: state.index - 1 };
+  if (state.index > 0) return { order: state.order, index: state.index - 1 };
   if (!opts.loop) return state;
-  return { ...state, index: n - 1 };
+  return withUpcoming({ order: state.order, index: n - 1 }, opts.shuffle ?? false, rng);
 }
 
 /**
@@ -117,7 +142,7 @@ export function reconcile(state: SlideshowState, availableIds: readonly string[]
     const survivingBefore = state.order.slice(0, state.index).filter((id) => available.has(id)).length;
     index = Math.min(survivingBefore, order.length - 1);
   }
-  return { order, index };
+  return withUpcoming({ order, index }, shuffle, rng);
 }
 
 /** Rebuilds the order when the shuffle setting changes, keeping the current photo on screen. */
@@ -127,7 +152,7 @@ export function reorder(state: SlideshowState, shuffle: boolean, rng: Rng = Math
   if (shuffle) {
     const others = state.order.filter((id) => id !== current);
     const order = current ? [current, ...shuffleArray(others, rng)] : shuffleArray(state.order, rng);
-    return { order, index: 0 };
+    return withUpcoming({ order, index: 0 }, shuffle, rng);
   }
   const order = state.order.slice().sort();
   return { order, index: current ? Math.max(0, order.indexOf(current)) : 0 };

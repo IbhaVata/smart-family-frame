@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { useSlideshow, type UseSlideshowOptions } from '@/photos/useSlideshow';
 import { slideshowBus } from '@/photos/slideshowBus';
+import { __resetPersistedSlideshowForTests } from '@/photos/slideshowPersistence';
 
 const ids = (n: number, prefix = 'p') => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
@@ -37,6 +38,7 @@ let timers: ReturnType<typeof trackTimers>;
 beforeEach(() => {
   vi.useFakeTimers();
   timers = trackTimers();
+  __resetPersistedSlideshowForTests();
 });
 afterEach(() => {
   cleanup(); // unmount every hook so no stale subscriber/timer survives into the next test
@@ -167,6 +169,28 @@ describe('library changes while playing', () => {
       expect(h.result.current.currentId).not.toBe(last);
       last = h.result.current.currentId;
     }
+  });
+});
+
+describe('position persists across remounts of the same photo set (schedule interruptions)', () => {
+  it('resuming the same ids after unmount continues from the last position instead of restarting at 0', () => {
+    const list = ids(6, 'resume');
+    const h1 = mount(list);
+    tick(5000);
+    tick(5000);
+    expect(h1.result.current.position).toBe(2);
+    h1.unmount();
+    // Simulate a schedule switching to CLOCK and back to PHOTOS: a brand-new mount, same photo ids.
+    const h2 = mount(list);
+    expect(h2.result.current.position).toBe(2);
+    expect(h2.result.current.currentId).toBe(h1.result.current.currentId);
+  });
+  it('a different photo set does not resume a stale position', () => {
+    const h1 = mount(ids(6, 'setA'));
+    tick(5000);
+    h1.unmount();
+    const h2 = mount(ids(6, 'setB'));
+    expect(h2.result.current.position).toBe(0);
   });
 });
 

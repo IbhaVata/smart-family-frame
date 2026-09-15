@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSlideshow, advance, retreat, reconcile, reorder, currentId, peekNextId, type SlideshowState } from './slideshowLogic';
 import { slideshowBus } from './slideshowBus';
+import { loadPersistedSlideshow, savePersistedSlideshow } from './slideshowPersistence';
 
 export interface UseSlideshowOptions {
   intervalSec: number;
@@ -32,7 +33,9 @@ export function useSlideshow(ids: readonly string[], opts: UseSlideshowOptions):
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
   const usable = useMemo(() => ids.filter((id) => !broken.has(id)), [ids, broken]);
   const usableKey = usable.join('|');
-  const [state, setState] = useState<SlideshowState>(() => createSlideshow(usable, shuffle));
+  // Resume the previous position for this exact photo set (see slideshowPersistence.ts) instead of
+  // always restarting at index 0 - important when a schedule remounts this component periodically.
+  const [state, setState] = useState<SlideshowState>(() => loadPersistedSlideshow(usableKey) ?? createSlideshow(usable, shuffle));
 
   // Library changed (add/delete/broken): keep position, drop missing, add new.
   const firstRun = useRef(true);
@@ -54,8 +57,12 @@ export function useSlideshow(ids: readonly string[], opts: UseSlideshowOptions):
     setState((s) => reorder(s, shuffle));
   }, [shuffle]);
 
+  useEffect(() => {
+    savePersistedSlideshow(usableKey, state);
+  }, [usableKey, state]);
+
   const next = useCallback(() => setState((s) => advance(s, { loop, shuffle })), [loop, shuffle]);
-  const prev = useCallback(() => setState((s) => retreat(s, { loop })), [loop]);
+  const prev = useCallback(() => setState((s) => retreat(s, { loop, shuffle })), [loop, shuffle]);
 
   // The single timer.
   useEffect(() => {

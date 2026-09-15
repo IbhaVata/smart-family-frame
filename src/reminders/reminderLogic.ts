@@ -86,7 +86,11 @@ export function findDueReminders(reminders: Reminder[], now: Date, graceMs: numb
       const t = occ.getTime();
       if (t > nowMs) continue;
       if (nowMs - t > graceMs) continue;
-      if (r.lastTriggeredAt !== null && r.lastTriggeredAt >= t) continue;
+      // Identity, not a high-water mark: lastTriggeredAt records exactly which occurrence was shown.
+      // `>=` would also suppress this (real, un-shown) occurrence if the clock was ever set ahead and
+      // then corrected back - a reminder that fired once during the excursion would otherwise never
+      // fire again until the clock excursion's own timestamp is reached, potentially days later.
+      if (r.lastTriggeredAt !== null && r.lastTriggeredAt === t) continue;
       due.push({ reminder: r, occurrenceAt: t });
       break;
     }

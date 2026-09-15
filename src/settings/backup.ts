@@ -83,6 +83,10 @@ function checkEvent(v: unknown, i: number, errors: string[]): v is CalendarEvent
   if (!isNum(v.createdAt)) bad.push('createdAt');
   if (!isNum(v.updatedAt)) bad.push('updatedAt');
   if (bad.length) errors.push(`Event #${i + 1} has invalid fields: ${bad.join(', ')}.`);
+  // Normalise null -> '' in place (optStr above accepts null, but the editor calls
+  // draft.description.trim() on save, which throws on null; the modal's bare catch then swallowed
+  // that error, so Save silently did nothing for an event restored from a hand-edited backup).
+  if (v.description === null || v.description === undefined) v.description = '';
   return bad.length === 0;
 }
 

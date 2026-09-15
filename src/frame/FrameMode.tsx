@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FrameModeKind } from '@/types';
 import { FRAME_MODES } from '@/types';
-import { setScreen, schedulesStore, settingsStore } from '@/app/stores';
+import { setScreen, schedulesStore, settingsStore, activeRemindersStore } from '@/app/stores';
 import { useStore, useStoreSelector } from '@/app/store';
 import { display } from '@/services/display/DisplayController';
 import { FrameContent, useFrameResolution } from './FrameContent';
 import { slideshowBus, slideshowPausedStore, togglePaused, setPaused } from '@/photos/slideshowBus';
 import { Icon } from '@/components/Icon';
 import { nextScheduleBoundary } from '@/scheduler/scheduler';
-import { formatClockTime, toDateKey, pad2 } from '@/utils/time';
+import { formatClockTime, toDateKey, pad2, parseDateKey, relativeDayLabel } from '@/utils/time';
 import { rememberFrameActive } from './frameSession';
 
 const IDLE_MS = 3500;
@@ -32,7 +32,13 @@ export function describeNextChange(now: Date, clockFormat: '12h' | '24h'): strin
   const boundary = nextScheduleBoundary(schedulesStore.get(), now);
   if (!boundary) return null;
   const time = formatClockTime(`${pad2(boundary.getHours())}:${pad2(boundary.getMinutes())}`, clockFormat);
-  return toDateKey(boundary) === toDateKey(now) ? time : `tomorrow ${time}`;
+  if (toDateKey(boundary) === toDateKey(now)) return time;
+  // relativeDayLabel already says "Tomorrow" only when it truly is tomorrow, otherwise a weekday
+  // name or short date - so a weekdays-only schedule on a Friday says "Monday 8:00 AM", not
+  // a false "tomorrow 8:00 AM".
+  const day = parseDateKey(toDateKey(boundary));
+  const label = day ? relativeDayLabel(day, now) : toDateKey(boundary);
+  return `${label} ${time}`;
 }
 
 export function FrameMode() {
@@ -58,12 +64,18 @@ export function FrameMode() {
   useEffect(() => {
     document.body.classList.add('in-frame');
     void display.acquireWakeLock();
-    const unsubFs = display.onFullscreenChange((fs) => {
-      setFullscreen(fs);
-      // Leaving browser fullscreen (Esc, or the browser/OS dropping it) returns to the management screen.
-      if (!fs) void exitFrameMode();
-    });
+    // Losing browser fullscreen is NOT the same as the user wanting to leave the frame: on a 24/7
+    // kiosk, the display can power-cycle, the OS can drop fullscreen for a dialog, or the monitor
+    // can be unplugged/replugged, all without a person pressing anything. In every one of those
+    // cases the frame must keep showing its content (the .frame-screen already fills the window)
+    // and simply offer a way back into fullscreen; only the explicit Esc/Exit handlers below leave
+    // frame mode.
+    const unsubFs = display.onFullscreenChange((fs) => setFullscreen(fs));
     const onKey = (e: KeyboardEvent) => {
+      // A reminder overlay owns the keyboard while it is up (Enter dismisses it there); do not let
+      // frame-mode shortcuts fight it - Space in particular must not toggle pause while it is meant
+      // to activate the focused Dismiss button.
+      if (activeRemindersStore.get().length > 0) return;
       switch (e.key) {
         case 'Escape':
           void exitFrameMode();

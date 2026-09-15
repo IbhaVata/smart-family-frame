@@ -151,3 +151,18 @@ describe('refresh, dismiss, disable, delete, duplicates', () => {
     expect(runReminderTick([moved], [], at('2026-09-15', '19:30')).fire).toHaveLength(1);
   });
 });
+
+describe('clock set ahead then corrected back', () => {
+  it('a lastTriggeredAt from a future clock excursion does not suppress the real occurrence once the clock is corrected', () => {
+    const r = reminder({ id: 'clockjump', date: '2026-09-15', time: '08:30', repeat: 'DAILY' });
+    // The Mac clock was briefly five days ahead; the reminder fired then and the occurrence was persisted.
+    const futureOccurrence = at('2026-09-20', '08:30').getTime();
+    const withFutureTrigger = { ...r, lastTriggeredAt: futureOccurrence };
+    // Clock corrected back: every day up to and including 2026-09-20 must still fire (only the exact
+    // recorded occurrence is skipped), not "everything up to the future timestamp".
+    expect(findDueReminders([withFutureTrigger], at('2026-09-16', '08:30'))).toHaveLength(1);
+    expect(findDueReminders([withFutureTrigger], at('2026-09-19', '08:30'))).toHaveLength(1);
+    expect(findDueReminders([withFutureTrigger], at('2026-09-20', '08:30'))).toHaveLength(0); // the one that already fired
+    expect(findDueReminders([withFutureTrigger], at('2026-09-21', '08:30'))).toHaveLength(1);
+  });
+});
