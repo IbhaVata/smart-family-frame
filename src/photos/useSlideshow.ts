@@ -61,8 +61,8 @@ export function useSlideshow(ids: readonly string[], opts: UseSlideshowOptions):
   useEffect(() => {
     if (paused || state.order.length < 2) return;
     if (!loop && state.index >= state.order.length - 1) return;
-    const t = window.setTimeout(next, Math.max(1, intervalSec) * 1000);
-    return () => window.clearTimeout(t);
+    const t = setTimeout(next, Math.max(1, intervalSec) * 1000);
+    return () => clearTimeout(t);
   }, [state, intervalSec, paused, loop, next]);
 
   useEffect(() => {

@@ -24,6 +24,38 @@ export interface StorageBackend {
   replaceStores(payload: Partial<Record<StoreName, Row[]>>): Promise<void>;
 }
 
+type AnyTx = { done: Promise<void>; abort: () => void };
+
+/**
+ * Queues all requests of a batch and waits for the transaction. If queuing throws synchronously (e.g. a
+ * record without a key), or any request fails, the transaction is aborted so nothing from the batch is
+ * committed (IndexedDB would otherwise auto-commit the requests queued before the failure). The rejections
+ * of the other queued requests are swallowed so they never surface as unhandled promise rejections.
+ */
+async function allOrNothing(tx: AnyTx, queue: (ops: Promise<unknown>[]) => void): Promise<void> {
+  const ops: Promise<unknown>[] = [];
+  const fail = (e: unknown): never => {
+    for (const p of ops) void p.catch(() => undefined);
+    void tx.done.catch(() => undefined);
+    try {
+      tx.abort();
+    } catch {
+      /* already aborted or finished */
+    }
+    throw e;
+  };
+  try {
+    queue(ops);
+  } catch (e) {
+    fail(e);
+  }
+  try {
+    await Promise.all([...ops, tx.done]);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 class IndexedDBBackend implements StorageBackend {
   readonly kind = 'indexeddb' as const;
 
@@ -53,7 +85,9 @@ class IndexedDBBackend implements StorageBackend {
     return this.run(async (db) => {
       const names = Array.from(new Set(writes.map((w) => w.store)));
       const tx = db.transaction(names as never, 'readwrite');
-      await Promise.all([...writes.map((w) => tx.objectStore(w.store as never).put(w.value as never)), tx.done]);
+      await allOrNothing(tx, (ops) => {
+        for (const w of writes) ops.push(tx.objectStore(w.store as never).put(w.value as never));
+      });
     }, 'Saving data');
   }
   delete(store: StoreName, key: string): Promise<void> {
@@ -64,14 +98,18 @@ class IndexedDBBackend implements StorageBackend {
     return this.run(async (db) => {
       const names = Array.from(new Set(deletes.map((d) => d.store)));
       const tx = db.transaction(names as never, 'readwrite');
-      await Promise.all([...deletes.map((d) => tx.objectStore(d.store as never).delete(d.key)), tx.done]);
+      await allOrNothing(tx, (ops) => {
+        for (const d of deletes) ops.push(tx.objectStore(d.store as never).delete(d.key));
+      });
     }, 'Deleting data');
   }
   clear(stores: StoreName[]): Promise<void> {
     if (stores.length === 0) return Promise.resolve();
     return this.run(async (db) => {
       const tx = db.transaction(stores as never, 'readwrite');
-      await Promise.all([...stores.map((s) => tx.objectStore(s as never).clear()), tx.done]);
+      await allOrNothing(tx, (ops) => {
+        for (const s of stores) ops.push(tx.objectStore(s as never).clear());
+      });
     }, 'Clearing data');
   }
   replaceStores(payload: Partial<Record<StoreName, Row[]>>): Promise<void> {
@@ -79,13 +117,13 @@ class IndexedDBBackend implements StorageBackend {
     if (names.length === 0) return Promise.resolve();
     return this.run(async (db) => {
       const tx = db.transaction(names as never, 'readwrite');
-      const ops: Promise<unknown>[] = [];
-      for (const name of names) {
-        const os = tx.objectStore(name as never);
-        ops.push(os.clear());
-        for (const row of payload[name] ?? []) ops.push(os.put(row as never));
-      }
-      await Promise.all([...ops, tx.done]);
+      await allOrNothing(tx, (ops) => {
+        for (const name of names) {
+          const os = tx.objectStore(name as never);
+          ops.push(os.clear());
+          for (const row of payload[name] ?? []) ops.push(os.put(row as never));
+        }
+      });
     }, 'Restoring data');
   }
 }

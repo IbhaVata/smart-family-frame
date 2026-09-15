@@ -11,7 +11,7 @@ export function useClock(withSeconds: boolean): Date {
     const unit = withSeconds ? 1000 : 60_000;
     let timer = 0;
     const arm = () => {
-      timer = window.setTimeout(() => {
+      timer = setTimeout(() => {
         setNow(new Date());
         arm();
       }, msUntilNextBoundary(Date.now(), unit) + 5);

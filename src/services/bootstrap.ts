@@ -4,6 +4,7 @@ import { settingsStore, eventsStore, notesStore, remindersStore, schedulesStore,
 import { loadPhotos } from './photoService';
 import { startTicker } from './ticker';
 import { describeError } from '@/storage/errors';
+import { wasFrameActive } from '@/frame/frameSession';
 
 /** Loads everything from local storage into the in-memory stores and decides which screen to show. */
 export async function bootstrap(): Promise<void> {
@@ -43,5 +44,8 @@ export async function bootstrap(): Promise<void> {
   }
   startTicker();
   statusStore.set({ ready: true, storage: backend.kind, storageError: loadError, persisted });
-  viewStore.set({ screen: settingsStore.get().setupComplete ? 'manage' : 'setup', tab: 'frame' });
+  const setupComplete = settingsStore.get().setupComplete;
+  // Auto-resume the frame after an unattended reload (see frameSession.ts).
+  const screen = !setupComplete ? 'setup' : wasFrameActive() ? 'frame' : 'manage';
+  viewStore.set({ screen, tab: 'frame' });
 }

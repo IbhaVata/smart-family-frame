@@ -102,8 +102,8 @@ export function Slideshow({ photos, settings, intervalMultiplier = 1, showPaused
     prevRef.current = show.currentId;
     if (prev && prev !== show.currentId) {
       setLeaving(prev);
-      const t = window.setTimeout(() => setLeaving(null), (settings.transition === 'none' ? 0 : settings.transitionMs) + 80);
-      return () => window.clearTimeout(t);
+      const t = setTimeout(() => setLeaving(null), (settings.transition === 'none' ? 0 : settings.transitionMs) + 80);
+      return () => clearTimeout(t);
     }
     return undefined;
   }, [show.currentId, settings.transition, settings.transitionMs]);

@@ -9,17 +9,21 @@ import { slideshowBus, slideshowPausedStore, togglePaused, setPaused } from '@/p
 import { Icon } from '@/components/Icon';
 import { nextScheduleBoundary } from '@/scheduler/scheduler';
 import { formatClockTime, toDateKey, pad2 } from '@/utils/time';
+import { rememberFrameActive } from './frameSession';
 
 const IDLE_MS = 3500;
 
 /** Call from a user gesture (click) so the browser allows fullscreen. */
 export async function enterFrameMode(): Promise<void> {
   setPaused(false);
+  rememberFrameActive(true);
   setScreen('frame');
   await display.enterFullscreen();
 }
 
+/** Leaves the frame on purpose (Esc / Exit): the frame will not auto-resume after the next reload. */
 export async function exitFrameMode(): Promise<void> {
+  rememberFrameActive(false);
   await display.exitFullscreen();
   setScreen('manage');
 }
@@ -35,6 +39,7 @@ export function FrameMode() {
   const [override, setOverride] = useState<FrameModeKind | null>(null);
   const [controls, setControls] = useState(false);
   const [idle, setIdle] = useState(false);
+  const [fullscreen, setFullscreen] = useState(() => display.isFullscreen());
   const idleTimer = useRef(0);
   const paused = useStore(slideshowPausedStore);
   const res = useFrameResolution(override);
@@ -43,8 +48,8 @@ export function FrameMode() {
   const wake = useCallback(() => {
     setControls(true);
     setIdle(false);
-    window.clearTimeout(idleTimer.current);
-    idleTimer.current = window.setTimeout(() => {
+    clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(() => {
       setControls(false);
       setIdle(true);
     }, IDLE_MS);
@@ -54,6 +59,8 @@ export function FrameMode() {
     document.body.classList.add('in-frame');
     void display.acquireWakeLock();
     const unsubFs = display.onFullscreenChange((fs) => {
+      setFullscreen(fs);
+      // Leaving browser fullscreen (Esc, or the browser/OS dropping it) returns to the management screen.
       if (!fs) void exitFrameMode();
     });
     const onKey = (e: KeyboardEvent) => {
@@ -80,10 +87,10 @@ export function FrameMode() {
     };
     window.addEventListener('keydown', onKey);
     // Start hidden: show controls only on interaction.
-    idleTimer.current = window.setTimeout(() => setIdle(true), IDLE_MS);
+    idleTimer.current = setTimeout(() => setIdle(true), IDLE_MS);
     return () => {
       document.body.classList.remove('in-frame');
-      window.clearTimeout(idleTimer.current);
+      clearTimeout(idleTimer.current);
       window.removeEventListener('keydown', onKey);
       unsubFs();
       void display.releaseWakeLock();
@@ -126,6 +133,11 @@ export function FrameMode() {
           {nextChange && override === null ? ` - next change ${nextChange}` : ''}
         </span>
         <span className="spacer" />
+        {!fullscreen && (
+          <button type="button" className="fc-btn" onClick={() => void display.enterFullscreen()} title="Go fullscreen on this display">
+            <Icon name="fullscreen" /> Fullscreen
+          </button>
+        )}
         <button type="button" className="fc-btn" onClick={() => void exitFrameMode()} title="Exit frame mode (Esc)">
           <Icon name="exit" /> Exit
         </button>

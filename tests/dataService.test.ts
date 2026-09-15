@@ -1,0 +1,75 @@
+import 'fake-indexeddb/auto';
+import { describe, it, expect, beforeAll } from 'vitest';
+
+const backendMod = await import('@/storage/backend');
+const stores = await import('@/app/stores');
+const svc = await import('@/services/dataService');
+
+describe('data services keep memory and IndexedDB in sync', () => {
+  beforeAll(async () => {
+    await backendMod.initBackend();
+  });
+
+  it('event create / update / delete round-trip through the store and the database', async () => {
+    const e = await svc.saveEvent({ title: '  Doctor ', date: '2026-09-15', allDay: false, startTime: '16:00', endTime: '', description: ' x ' });
+    expect(e.title).toBe('Doctor');
+    expect(e.endTime).toBeUndefined();
+    expect(stores.eventsStore.get()).toHaveLength(1);
+    const repos = await import('@/storage/repositories');
+    expect((await repos.eventRepo.get(e.id))?.title).toBe('Doctor');
+    const upd = await svc.saveEvent({ id: e.id, title: 'Dentist', date: '2026-09-16', allDay: true, description: '' });
+    expect(upd.id).toBe(e.id);
+    expect(upd.startTime).toBeUndefined();
+    expect(upd.createdAt).toBe(e.createdAt);
+    expect(stores.eventsStore.get()[0]?.title).toBe('Dentist');
+    await svc.deleteEvent(e.id);
+    expect(stores.eventsStore.get()).toHaveLength(0);
+    expect(await repos.eventRepo.get(e.id)).toBeUndefined();
+  });
+
+  it('a failed write rolls the store back and surfaces a toast instead of throwing into the UI unhandled', async () => {
+    const backend = backendMod.getBackend();
+    const original = backend.put;
+    backend.put = () => Promise.reject(new DOMException('quota', 'QuotaExceededError'));
+    const before = stores.notesStore.get();
+    await expect(svc.saveNote({ title: 'x', message: 'y', pinned: true })).rejects.toThrow(/out of storage space/);
+    expect(stores.notesStore.get()).toBe(before);
+    expect(stores.toastStore.get().some((t) => t.kind === 'error')).toBe(true);
+    backend.put = original;
+    await svc.saveNote({ title: 'ok', message: '', pinned: true });
+    expect(stores.notesStore.get()).toHaveLength(1);
+  });
+
+  it('editing a reminder time resets its trigger memory; toggling enabled keeps it', async () => {
+    const r = await svc.saveReminder({ title: 'Call', message: '', date: '2026-09-15', time: '19:00', repeat: 'DAILY', enabled: true });
+    await svc.markReminderTriggered(r.id, 123);
+    expect(stores.remindersStore.get()[0]?.lastTriggeredAt).toBe(123);
+    await svc.setReminderEnabled(r.id, false);
+    expect(stores.remindersStore.get()[0]?.lastTriggeredAt).toBe(123);
+    await svc.saveReminder({ id: r.id, title: 'Call', message: '', date: '2026-09-15', time: '19:30', repeat: 'DAILY', enabled: true });
+    expect(stores.remindersStore.get()[0]?.lastTriggeredAt).toBeNull();
+    stores.activeRemindersStore.set([{ reminder: stores.remindersStore.get()[0]!, occurrenceAt: 1, shownAt: 1 }]);
+    await svc.deleteReminder(r.id);
+    expect(stores.activeRemindersStore.get()).toHaveLength(0);
+    expect(stores.remindersStore.get()).toHaveLength(0);
+  });
+
+  it('schedules are saved with de-duplicated sorted days and rounded priority', async () => {
+    const s = await svc.saveSchedule({ name: 'S', startTime: '23:00', endTime: '06:30', daysOfWeek: [6, 0, 6, 3], mode: 'NIGHT', enabled: true, priority: 2.6 });
+    expect(s.daysOfWeek).toEqual([0, 3, 6]);
+    expect(s.priority).toBe(3);
+    await svc.setScheduleEnabled(s.id, false);
+    expect(stores.schedulesStore.get()[0]?.enabled).toBe(false);
+  });
+
+  it('backup -> restore round trip forces setupComplete and clears active overlays', async () => {
+    await svc.updateSettings({ frameName: 'Before', setupComplete: true });
+    const backup = svc.buildBackup();
+    expect(backup.settings.frameName).toBe('Before');
+    await svc.updateSettings({ frameName: 'Changed' });
+    await svc.applyRestore({ ...backup, settings: { ...backup.settings, setupComplete: false } });
+    expect(stores.settingsStore.get().frameName).toBe('Before');
+    expect(stores.settingsStore.get().setupComplete).toBe(true);
+    expect(stores.activeRemindersStore.get()).toHaveLength(0);
+  });
+});

@@ -97,7 +97,6 @@ export function resolveFrameMode(input: ResolveInput): FrameResolution {
 export function nextScheduleBoundary(schedules: Schedule[], now: Date): Date | null {
   const candidates: number[] = [];
   const t = minutesOfDay(now);
-  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
   for (const s of schedules) {
     if (!s.enabled || s.daysOfWeek.length === 0) continue;
     for (const raw of [s.startTime, s.endTime]) {
@@ -105,8 +104,11 @@ export function nextScheduleBoundary(schedules: Schedule[], now: Date): Date | n
       if (m === null) continue;
       for (let dayOffset = 0; dayOffset < 8; dayOffset++) {
         if (dayOffset === 0 && m <= t) continue;
-        const when = base + dayOffset * 86400000 + m * 60000;
-        const d = new Date(when);
+        // Build the candidate from LOCAL calendar fields (never epoch + n*86400000): days are not always
+        // 24 hours long on daylight-saving transition days.
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, Math.floor(m / 60), m % 60, 0, 0);
+        const when = d.getTime();
+        if (when <= now.getTime()) continue;
         const before = new Date(when - 60000);
         if (isScheduleActiveAt(s, d) !== isScheduleActiveAt(s, before)) {
           candidates.push(when);
