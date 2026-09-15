@@ -20,6 +20,15 @@
         "dev"
       ],
       "port": 5500
+    },
+    {
+      "name": "frame",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "frame"
+      ],
+      "port": 4400
     }
   ]
 }

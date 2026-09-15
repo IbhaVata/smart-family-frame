@@ -1,0 +1,8 @@
+{
+  "projects": {
+    "default": "smart-family-frame-proto",
+    "prototype": "smart-family-frame-proto"
+  },
+  "targets": {},
+  "etags": {}
+}
