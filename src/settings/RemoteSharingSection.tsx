@@ -186,9 +186,11 @@ export function RemoteSharingSection() {
           )}
 
           {(state.status === 'not_paired' || state.status === 'connected') && (
-            <div className="setting">
-              <div className="setting-text"><div className="setting-title">{state.status === 'connected' ? 'Pair another member' : 'Connect family'}</div></div>
-              <div className="setting-control" style={{ width: '100%' }}><PairingCard /></div>
+            <div style={{ padding: '14px 0', borderTop: '1px solid var(--line)' }}>
+              <div className="setting-title" style={{ marginBottom: 10 }}>
+                {state.status === 'connected' ? 'Pair another member' : 'Connect family'}
+              </div>
+              <PairingCard />
             </div>
           )}
 

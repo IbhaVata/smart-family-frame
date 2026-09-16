@@ -14,23 +14,29 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // Same lesson as firestore.rules (see its top-of-file comment): `firestore.get(path) != null` is
+    // NOT a safe existence guard — a missing document doesn't make get() return null, and touching
+    // `.data` on it throws, which can abort the whole boolean expression instead of just making that
+    // check false. Guard with `firestore.exists(path)` first, every time, even when the document is
+    // expected to exist (a real production 403 on a genuinely-valid upload was traced to this pattern
+    // in the cross-service firestore.get() calls here — see V2_SECURITY.md).
     function isSignedIn() {
       return request.auth != null;
     }
 
     function isActiveFamilyMember(familyId) {
-      let member = firestore.get(/databases/(default)/documents/families/$(familyId)/members/$(request.auth.uid));
-      return isSignedIn() && member != null && member.data.status == 'ACTIVE';
+      let memberPath = /databases/(default)/documents/families/$(familyId)/members/$(request.auth.uid);
+      return isSignedIn() && firestore.exists(memberPath) && firestore.get(memberPath).data.status == 'ACTIVE';
     }
 
     function isFrameDevice(frameId) {
-      let frame = firestore.get(/databases/(default)/documents/frames/$(frameId));
-      return isSignedIn() && frame != null && frame.data.deviceUid == request.auth.uid;
+      let framePath = /databases/(default)/documents/frames/$(frameId);
+      return isSignedIn() && firestore.exists(framePath) && firestore.get(framePath).data.deviceUid == request.auth.uid;
     }
 
     function frameBelongsToFamily(frameId, familyId) {
-      let frame = firestore.get(/databases/(default)/documents/frames/$(frameId));
-      return frame != null && frame.data.familyId == familyId;
+      let framePath = /databases/(default)/documents/frames/$(frameId);
+      return firestore.exists(framePath) && firestore.get(framePath).data.familyId == familyId;
     }
 
     function isAllowedPhoto() {
