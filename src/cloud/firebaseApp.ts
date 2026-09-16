@@ -26,7 +26,7 @@ async function init(): Promise<CloudServices | null> {
   const config = getCloudConfig();
   if (!config) return null;
   try {
-    const [{ initializeApp, getApps, getApp }, { getAuth, connectAuthEmulator }, { getFirestore, connectFirestoreEmulator }, { getStorage, connectStorageEmulator }, { getFunctions, connectFunctionsEmulator }] =
+    const [{ initializeApp, getApps, getApp }, { getAuth, connectAuthEmulator }, { initializeFirestore, connectFirestoreEmulator }, { getStorage, connectStorageEmulator }, { getFunctions, connectFunctionsEmulator }] =
       await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore'), import('firebase/storage'), import('firebase/functions')]);
 
     const app = getApps().length ? getApp() : initializeApp({
@@ -38,7 +38,10 @@ async function init(): Promise<CloudServices | null> {
       appId: config.appId,
     });
     const auth = getAuth(app);
-    const db = getFirestore(app);
+    // The Frame is often left running on consumer Wi-Fi for days. Let Firestore fall back to HTTP
+    // long-polling when WebChannel is filtered or repeatedly drops; local content remains usable either
+    // way, while remote listeners (including photoSync) recover instead of remaining stale.
+    const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
     const storage = getStorage(app);
     const functions = getFunctions(app);
 
