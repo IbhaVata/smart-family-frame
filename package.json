@@ -9,6 +9,8 @@
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
     "frame": "npm run build && vite preview",
+    "frame:acer": "node scripts/start-frame-macos.mjs",
+    "frame:acer:quick": "node scripts/start-frame-macos.mjs --no-build",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run && npm run test:dst",
     "test:watch": "vitest",
