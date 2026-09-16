@@ -42,6 +42,11 @@ async function init(): Promise<CloudServices | null> {
     const storage = getStorage(app);
     const functions = getFunctions(app);
 
+    // photoSync already owns retry/backoff and caps attempts. Firebase Storage's ten-minute default
+    // would otherwise leave a Frame waiting far longer than that queue intends when a download is
+    // blocked by an intermittent network or a newly-propagated Storage policy.
+    storage.maxOperationRetryTime = 15_000;
+
     if (config.useEmulator) {
       // idempotency: Firebase throws if you call connect*Emulator twice on the same instance. Since
       // `servicesPromise` is a cached singleton this only ever runs once per page load, but guard anyway

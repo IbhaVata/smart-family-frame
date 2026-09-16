@@ -21,6 +21,7 @@ import { ALLOWED_PHOTO_MIME_TYPES, MAX_PHOTO_BYTES } from '../../shared/types';
 const MAX_ATTEMPTS = 6;
 const BASE_BACKOFF_MS = 5_000; // 5s, 10s, 20s, 40s, 80s, capped at 5min
 const MAX_BACKOFF_MS = 5 * 60_000;
+const inFlightPhotoIds = new Set<string>();
 
 function backoffFor(attempts: number): number {
   return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** Math.max(0, attempts - 1));
@@ -64,10 +65,14 @@ async function downloadAndStore(db: Firestore, storage: FirebaseStorage, photoId
 }
 
 async function processOne(db: Firestore, storage: FirebaseStorage, photoId: string, cloud: CloudPhoto): Promise<void> {
-  const already = await cloudPhotoMapRepo.get(photoId);
-  if (already) return;
+  if (inFlightPhotoIds.has(photoId)) return;
+  inFlightPhotoIds.add(photoId);
   const queueId = `photo:${photoId}`;
   try {
+    const [already, existing] = await Promise.all([cloudPhotoMapRepo.get(photoId), syncQueueRepo.get(queueId)]);
+    // A terminal failure is deliberately not revived by duplicate initial snapshots or page reloads;
+    // subsequent uploads receive a new photo ID. This keeps the six-attempt cap real.
+    if (already || existing?.status === 'failed') return;
     await downloadAndStore(db, storage, photoId, cloud);
     await syncQueueRepo.remove(queueId).catch(() => undefined);
   } catch (e) {
@@ -92,6 +97,8 @@ async function processOne(db: Firestore, storage: FirebaseStorage, photoId: stri
     } else {
       toast('A shared photo could not be downloaded after several attempts.', 'error');
     }
+  } finally {
+    inFlightPhotoIds.delete(photoId);
   }
 }
 
