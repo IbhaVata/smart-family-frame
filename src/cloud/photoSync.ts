@@ -27,13 +27,35 @@ function backoffFor(attempts: number): number {
   return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** Math.max(0, attempts - 1));
 }
 
+async function downloadViaShortLivedUrl(cloud: CloudPhoto, photoId: string): Promise<ArrayBuffer> {
+  const [{ httpsCallable, getFunctions }, { getApp }] = await Promise.all([import('firebase/functions'), import('firebase/app')]);
+  const result = await httpsCallable<{ familyId: string; photoId: string }, { url: string }>(getFunctions(getApp()), 'getPhotoDownloadUrl')({
+    familyId: cloud.familyId,
+    photoId,
+  });
+  const response = await fetch(result.data.url);
+  if (!response.ok) throw new Error(`Short-lived photo download failed with HTTP ${response.status}.`);
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > MAX_PHOTO_BYTES) throw new Error('Downloaded photo exceeds the allowed size.');
+  return bytes;
+}
+
 async function downloadAndStore(db: Firestore, storage: FirebaseStorage, photoId: string, cloud: CloudPhoto): Promise<void> {
   if (!(ALLOWED_PHOTO_MIME_TYPES as readonly string[]).includes(cloud.mimeType) || cloud.size > MAX_PHOTO_BYTES) {
     console.warn('[photoSync] rejecting cloud photo with disallowed mime/size', photoId, cloud.mimeType, cloud.size);
     return;
   }
   const { ref, getBytes } = await import('firebase/storage');
-  const bytes = await getBytes(ref(storage, cloud.storagePath), MAX_PHOTO_BYTES);
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await getBytes(ref(storage, cloud.storagePath), MAX_PHOTO_BYTES);
+  } catch (error) {
+    // This preserves direct Storage reads as the normal path. The fallback has an identical paired-
+    // device authorization check and returns an unpersisted five-minute URL for browsers whose Storage
+    // XHR transport fails before receiving any response.
+    if ((error as { code?: string } | undefined)?.code !== 'storage/retry-limit-exceeded') throw error;
+    bytes = await downloadViaShortLivedUrl(cloud, photoId);
+  }
   const blob = new Blob([bytes], { type: cloud.mimeType });
   const file = new File([blob], cloud.filename || `photo-${photoId}`, { type: cloud.mimeType });
   const validation = validatePhotoFile(file);

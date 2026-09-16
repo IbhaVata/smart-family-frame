@@ -1,5 +1,5 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { db } from './lib/admin.js';
+import { db, storage } from './lib/admin.js';
 import { requireUid, requireActiveMember, requireFrame } from './lib/auth.js';
 import { ALLOWED_PHOTO_MIME_TYPES, MAX_PHOTO_BYTES, type CloudPhoto, type PhotoSource } from './shared/types.js';
 
@@ -99,4 +99,28 @@ export const confirmPhotoSynced = onCall<{ familyId: string; photoId: string }>(
   if (photo.authorizedDeviceUid !== deviceUid) throw new HttpsError('permission-denied', 'Not authorized for this photo.');
   await ref.update({ syncStatus: 'synced', downloadConfirmedAt: Date.now() });
   return { ok: true };
+});
+
+/**
+ * Produces a narrowly scoped, short-lived Storage URL for the paired Frame. Normally the Frame reads
+ * Storage directly under Storage Rules; this callable is used only when that browser's authenticated
+ * XHR transport cannot complete. The URL is never written to Firestore and expires after five minutes.
+ */
+export const getPhotoDownloadUrl = onCall<{ familyId: string; photoId: string }>(async (request) => {
+  const deviceUid = requireUid(request);
+  const { familyId, photoId } = request.data ?? {};
+  if (!familyId || !photoId) throw new HttpsError('invalid-argument', 'familyId and photoId are required.');
+  const ref = db.doc(`families/${familyId}/photos/${photoId}`);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError('not-found', 'That photo was not found.');
+  const photo = snap.data() as CloudPhoto;
+  if (photo.familyId !== familyId || photo.authorizedDeviceUid !== deviceUid) {
+    throw new HttpsError('permission-denied', 'Not authorized for this photo.');
+  }
+  const [url] = await storage.bucket().file(photo.storagePath).getSignedUrl({
+    action: 'read',
+    version: 'v4',
+    expires: Date.now() + 5 * 60_000,
+  });
+  return { url };
 });
