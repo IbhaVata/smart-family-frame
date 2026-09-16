@@ -5,9 +5,9 @@
  * existing V1 feature (slideshow, reminder engine, calendar views, household calculations) picks it up
  * for free — no second "remote" data path is created, per V2_SYNC.md's local-first design principle.
  *
- * Direction is cloud -> frame only (matches every V2 test scenario: a family member acts on the PWA or
- * WhatsApp, the Frame receives it). Frame-authored edits are not currently pushed back to the cloud;
- * the `syncQueue` outbox store exists for that as a documented near-term extension (see V2_SYNC.md).
+ * Most content is cloud -> frame. Household records are the exception: the Frame is also the canonical
+ * setup/payment UI, so local Household edits are mirrored through the IndexedDB outbox in
+ * householdOutbox.ts and safely retried after an offline session.
  */
 import type { Firestore, DocumentData, Unsubscribe } from 'firebase/firestore';
 import type { Store } from '@/app/store';

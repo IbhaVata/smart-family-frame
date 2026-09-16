@@ -5,5 +5,6 @@ export { createPhotoRecord, confirmPhotoSynced, getPhotoDownloadUrl } from './ph
 export { updateFrameSettings } from './settings.js';
 export { frameHeartbeat } from './heartbeat.js';
 export { getHouseholdSummary } from './household.js';
+export { syncFrameHousehold } from './householdSync.js';
 export { createWhatsAppLinkCode } from './whatsapp/linking.js';
 export { whatsappWebhook } from './whatsapp/webhook.js';

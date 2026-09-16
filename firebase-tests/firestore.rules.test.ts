@@ -139,6 +139,14 @@ describe('household privacy (§43: financial detail is OWNER-only)', () => {
     await assertSucceeds(env.authenticatedContext(MEMBER1).firestore().doc(`frames/${FRAME1}/householdEntries/svc1:2026-09-15`).get());
     await assertSucceeds(env.authenticatedContext(MEMBER1).firestore().doc(`frames/${FRAME1}/householdEntries/svc1:2026-09-16`).set({ id: 'svc1:2026-09-16', serviceId: 'svc1', date: '2026-09-16', attendance: 'PRESENT', note: '', updatedAt: Date.now() }));
   });
+  it('a Frame cannot bypass the authenticated Household sync callable with direct writes', async () => {
+    const env = await getTestEnv();
+    const own = env.authenticatedContext(DEVICE1).firestore();
+    await assertFails(own.doc(`frames/${FRAME1}/householdServices/frame-svc`).set({ id: 'frame-svc', name: 'Milk', type: 'MILK' }));
+    await assertFails(own.doc(`frames/${FRAME1}/householdServiceSettings/frame-svc`).set({ id: 'frame-svc', serviceId: 'frame-svc' }));
+    await assertFails(own.doc(`frames/${FRAME1}/householdPayments/frame-pay`).set({ id: 'frame-pay', serviceId: 'frame-svc' }));
+    await assertFails(own.doc(`frames/${FRAME2}/householdServices/stolen`).set({ id: 'stolen', name: 'No', type: 'MAID' }));
+  });
 });
 
 describe('families/{familyId}/photos/{photoId}', () => {

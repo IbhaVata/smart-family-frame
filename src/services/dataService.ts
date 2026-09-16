@@ -15,6 +15,8 @@ import { householdServicesStore, householdEntriesStore, householdPaymentsStore, 
 import { householdEntryRepo, householdPaymentRepo } from '@/storage/repositories';
 import { toDateKey } from '@/utils/time';
 import { occurrenceOnDay } from '@/reminders/reminderLogic';
+import { isCloudConfigured } from '@/cloud/env';
+import { queueHouseholdDelete, queueHouseholdUpsert } from '@/cloud/householdOutbox';
 
 type Repo<T extends { id: string }> = { put: (item: T) => Promise<void>; remove: (id: string) => Promise<void> };
 
@@ -213,6 +215,12 @@ export async function saveHouseholdService(draft: HouseholdServiceDraft, setting
     householdServicesStore.set(prevServices); householdServiceSettingsStore.set(prevSettings); fail(e, 'Saving the household service');
   }
   tickNow();
+  if (isCloudConfigured()) {
+    void Promise.all([
+      queueHouseholdUpsert('householdServices', service),
+      queueHouseholdUpsert('householdServiceSettings', config),
+    ]);
+  }
   return service;
 }
 export async function deleteHouseholdService(id: string): Promise<void> {
@@ -227,15 +235,30 @@ export async function deleteHouseholdService(id: string): Promise<void> {
   householdEntriesStore.set((x) => x.filter((e) => e.serviceId !== id));
   householdPaymentsStore.set((x) => x.filter((p) => p.serviceId !== id));
   householdServiceSettingsStore.set((x) => x.filter((s) => s.serviceId !== id));
+  if (isCloudConfigured()) {
+    void Promise.all([
+      queueHouseholdDelete('householdServices', id),
+      ...(config ? [queueHouseholdDelete('householdServiceSettings', config.id)] : []),
+      ...entries.map((entry) => queueHouseholdDelete('householdEntries', entry.id)),
+      ...payments.map((payment) => queueHouseholdDelete('householdPayments', payment.id)),
+    ]);
+  }
 }
 export type HouseholdEntryDraft = Omit<HouseholdDailyEntry, 'id' | 'updatedAt'>;
 export async function saveHouseholdEntry(draft: HouseholdEntryDraft): Promise<HouseholdDailyEntry> {
   const id = `${draft.serviceId}:${draft.date}`;
-  return householdEntryCrud.save({ ...draft, id, updatedAt: Date.now() });
+  const entry = await householdEntryCrud.save({ ...draft, id, updatedAt: Date.now() });
+  if (isCloudConfigured()) void queueHouseholdUpsert('householdEntries', entry);
+  return entry;
 }
-export const deleteHouseholdEntry = householdEntryCrud.remove;
+export const deleteHouseholdEntry = async (id: string): Promise<void> => {
+  await householdEntryCrud.remove(id);
+  if (isCloudConfigured()) void queueHouseholdDelete('householdEntries', id);
+};
 export async function saveHouseholdPayment(draft: Omit<HouseholdPayment, 'id' | 'updatedAt'>): Promise<HouseholdPayment> {
-  return householdPaymentCrud.save({ ...draft, id: newId(), updatedAt: Date.now() });
+  const payment = await householdPaymentCrud.save({ ...draft, id: newId(), updatedAt: Date.now() });
+  if (isCloudConfigured()) void queueHouseholdUpsert('householdPayments', payment);
+  return payment;
 }
 export async function saveHouseholdPaymentReminder(service: Pick<HouseholdService, 'name'>, month: string, amount: number): Promise<Reminder> {
   const match = /^(\d{4})-(\d{2})$/.exec(month);

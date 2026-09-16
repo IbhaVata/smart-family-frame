@@ -3,9 +3,11 @@
 ## Conflict handling
 
 V2 deliberately avoids CRDTs or a general merge protocol (V2 build §46 explicitly asks for this). Since
-sync is currently cloud → Frame only (see V2_ARCHITECTURE.md §5), there is no concurrent-write conflict
-between the Frame and the cloud to resolve for calendar/notes/reminders/household: the cloud document is
-authoritative and is applied as-is via `contentSync.ts`'s `watchRemoteCollection`. Two family members
+calendar, note and reminder sync is cloud → Frame only (see V2_ARCHITECTURE.md §5), there is no
+concurrent-write conflict for those domains: the cloud document is authoritative and is applied as-is
+via `contentSync.ts`'s `watchRemoteCollection`. Household is bidirectional because the Frame owns the
+full setup/payment UI; locally committed records enter the IndexedDB outbox and are written to that
+Frame's cloud subcollections. Two family members
 editing the SAME cloud document concurrently (e.g. two people editing one calendar event from two
 phones) resolve the way Firestore always resolves concurrent writes to one document: last write wins at
 the field level for a `set`, or an `update` failing/merging depending on what each client sent — normal
@@ -16,16 +18,14 @@ overwrite conflicting monetary changes"): `householdPayments` documents are neve
 payment is its own new document (see `saveHouseholdPayment` in `src/services/dataService.ts`, unchanged
 from V1), so there is structurally no way for two concurrent payment entries to overwrite each other.
 
-## What's not built yet
+## Frame-authored content
 
-**Frame-authored edits are not pushed back to the cloud.** If you add a note directly on the Frame's own
-UI, it stays local to that Frame (exactly like V1) — it does not appear in the Family PWA. The
-`syncQueue` IndexedDB store and the `SyncQueueItem` type (`direction: 'outbox' | 'inbox'`) already model
-this for a future extension: wrap `src/services/dataService.ts`'s mutation functions (`saveEvent`,
-`saveNote`, etc.) to also enqueue an outbox record, and add a small Cloud Function to accept a batch of
-outbox writes from an authenticated Frame device. This was scoped out to keep the V1 mutation layer
-(`dataService.ts`) untouched and minimize regression risk in this iteration — every V2 acceptance test
-(§97-102) only exercises the cloud → Frame direction, so this is not required for any of them.
+Frame-authored calendar, note and reminder edits remain local, matching V1. Household services,
+settings, daily entries and payments are different: `householdOutbox.ts` queues them only after the
+local IndexedDB commit succeeds and retries pending writes after reconnect/startup. The authenticated
+`syncFrameHousehold` callable limits every batch to the calling device's own Frame and the four allowed
+Household collections; direct Frame writes remain denied by Firestore Rules. Startup also queues the
+pre-outbox local Household snapshot once so an existing setup is not stranded on the Frame.
 
 ## Pairing logic (`functions/src/pairing.ts`)
 

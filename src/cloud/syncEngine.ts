@@ -19,6 +19,7 @@ import { watchRemoteCollection } from './contentSync';
 import { startPhotoSync, resumePendingPhotoDownloads } from './photoSync';
 import { watchRemoteSettings } from './settingsSync';
 import { startHeartbeat, stopHeartbeat } from './heartbeat';
+import { flushHouseholdOutbox, seedLocalHouseholdOutbox } from './householdOutbox';
 
 type Unsub = () => void;
 let activeUnsubs: Unsub[] = [];
@@ -187,13 +188,17 @@ export async function startSyncEngine(): Promise<void> {
 
     activeUnsubs = [...contentWatches, photoUnsub, settingsUnsub, stopHeartbeatFn, membersUnsub];
     void resumePendingPhotoDownloads(db, storage);
+    void seedLocalHouseholdOutbox().catch((e) => console.error('[syncEngine] household seed failed', e));
     void refreshPendingCount();
     const pendingTimer = setInterval(() => void refreshPendingCount(), 60_000);
     activeUnsubs.push(() => clearInterval(pendingTimer));
 
     remoteSharingStore.set((s) => ({ ...s, status: 'connected', lastSyncAt: Date.now(), errorMessage: null }));
 
-    window.addEventListener('online', () => remoteSharingStore.set((s) => (s.status === 'offline' ? { ...s, status: 'connected' } : s)));
+    window.addEventListener('online', () => {
+      remoteSharingStore.set((s) => (s.status === 'offline' ? { ...s, status: 'connected' } : s));
+      void flushHouseholdOutbox();
+    });
     window.addEventListener('offline', () => remoteSharingStore.set((s) => (s.status === 'connected' ? { ...s, status: 'offline' } : s)));
   } catch (e) {
     console.error('[syncEngine] failed to start; continuing in local-only mode.', e);
