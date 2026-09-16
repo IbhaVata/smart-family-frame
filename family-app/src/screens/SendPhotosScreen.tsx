@@ -108,6 +108,7 @@ export function SendPhotosScreen({ onSent }: { onSent: () => void }) {
               <span className={`chip ${item.status === 'done' ? 'ok' : item.status === 'error' ? 'danger' : ''}`}>
                 {item.status === 'pending' ? 'Ready' : item.status === 'optimizing' ? 'Preparing…' : item.status === 'uploading' ? 'Sending…' : item.status === 'done' ? 'Sent' : 'Failed'}
               </span>
+              {item.status === 'error' && <div className="form-error">{item.error ?? 'Upload failed. Please try again.'}</div>}
             </div>
           ))}
         </div>
