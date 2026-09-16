@@ -6,6 +6,32 @@ Goal: after the Mac logs in, the frame server starts by itself and Chrome opens 
 The project folder is `/Users/rahulbhutekar/Desktop/smart-family-frame` (that is `~/Desktop/smart-family-frame`).
 The daily frame address is **http://localhost:4400**.
 
+## Recommended one-command start
+
+For normal daily use, run:
+
+```bash
+cd ~/Desktop/smart-family-frame && npm run frame:acer
+```
+
+This builds the production app, starts the preview server as a detached process (so closing Terminal
+does not stop the frame), and opens a new window in the normal Chrome profile positioned at
+`1920,0`—the usual origin of an Acer arranged to the right of a 1920-pixel-wide primary display.
+Reusing the normal profile is essential because the real port-4400 IndexedDB data belongs to it.
+The app remembers whether Frame Mode was active, so a Chrome restart returns directly to the frame
+content; otherwise press ENTER FRAME MODE once. Use `npm run frame:acer:quick` on later starts when
+the current build is already known to be good.
+
+If the Acer has a different position in System Settings → Displays, override the coordinates without
+editing the project:
+
+```bash
+FRAME_DISPLAY_X=2560 FRAME_DISPLAY_Y=0 npm run frame:acer
+```
+
+Runtime PID and logs are stored under `.frame-runtime/` and are ignored by Git. Existing port-4400
+servers are detected and left alone; the launcher never resets browser data.
+
 To open Terminal: press **Cmd+Space**, type `Terminal`, press **Return**.
 
 ## Step 0 — Build once

@@ -9,11 +9,17 @@ so each line below starts with `cd`. To open Terminal: press **Cmd+Space**, type
 **Daily use — the Acer monitor is the frame (use this normally):**
 
 ```bash
-cd ~/Desktop/smart-family-frame && npm run frame
+cd ~/Desktop/smart-family-frame && npm run frame:acer
 ```
 
-Then open **http://localhost:4400** in Chrome, drag the window to the Acer and press ENTER FRAME MODE.
-Leave the terminal window open (or follow `AUTOSTART.md` to start it automatically).
+This builds the app, starts a persistent server, and opens a normal-profile Chrome window on the
+Acer (assuming the Acer is arranged to the right of the Mac display). It deliberately reuses your
+normal Chrome profile so port-4400 IndexedDB data stays attached. Press ENTER FRAME MODE if needed.
+The server keeps running if Terminal closes. On later starts with unchanged code, use
+`npm run frame:acer:quick` to skip the build.
+
+The original manual command remains available as `npm run frame`; it requires the Terminal window to
+stay open and you must open/move Chrome yourself.
 
 **Development — when the software is being changed:**
 
@@ -91,6 +97,8 @@ node --version
 | --- | --- | --- |
 | `npm install` | Installs dependencies (first time, or after they go missing). `npm ci` does the same from the exact lock file. | — |
 | `npm run frame` | **Daily frame.** Builds the optimised app and serves it with the offline service worker. | http://localhost:4400 |
+| `npm run frame:acer` | **Recommended Mac + Acer launcher.** Builds, starts a persistent server, and opens a normal-profile Chrome window on the Acer. | http://localhost:4400 |
+| `npm run frame:acer:quick` | Same launcher without rebuilding; use after the current build has already passed. | http://localhost:4400 |
 | `npm run dev` | Development server with instant reload (no service worker). | http://localhost:5400 |
 | `npm run build` | Production build into `dist/` only (no server). | — |
 | `npm run preview` | Serves the last `dist/` build without rebuilding. | http://localhost:4400 |
