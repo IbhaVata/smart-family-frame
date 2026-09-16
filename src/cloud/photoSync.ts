@@ -21,23 +21,24 @@ import { ALLOWED_PHOTO_MIME_TYPES, MAX_PHOTO_BYTES } from '../../shared/types';
 const MAX_ATTEMPTS = 6;
 const BASE_BACKOFF_MS = 5_000; // 5s, 10s, 20s, 40s, 80s, capped at 5min
 const MAX_BACKOFF_MS = 5 * 60_000;
+const RETRY_REVISION = 2;
 const inFlightPhotoIds = new Set<string>();
 
 function backoffFor(attempts: number): number {
   return Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** Math.max(0, attempts - 1));
 }
 
-async function downloadViaShortLivedUrl(cloud: CloudPhoto, photoId: string): Promise<ArrayBuffer> {
+async function downloadViaCallable(cloud: CloudPhoto, photoId: string): Promise<ArrayBuffer> {
   const [{ httpsCallable, getFunctions }, { getApp }] = await Promise.all([import('firebase/functions'), import('firebase/app')]);
-  const result = await httpsCallable<{ familyId: string; photoId: string }, { url: string }>(getFunctions(getApp()), 'getPhotoDownloadUrl')({
+  const result = await httpsCallable<{ familyId: string; photoId: string }, { bytesBase64: string }>(getFunctions(getApp()), 'getPhotoDownloadUrl')({
     familyId: cloud.familyId,
     photoId,
   });
-  const response = await fetch(result.data.url);
-  if (!response.ok) throw new Error(`Short-lived photo download failed with HTTP ${response.status}.`);
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > MAX_PHOTO_BYTES) throw new Error('Downloaded photo exceeds the allowed size.');
-  return bytes;
+  const binary = atob(result.data.bytesBase64);
+  if (binary.length > MAX_PHOTO_BYTES) throw new Error('Downloaded photo exceeds the allowed size.');
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes.buffer;
 }
 
 async function downloadAndStore(db: Firestore, storage: FirebaseStorage, photoId: string, cloud: CloudPhoto): Promise<void> {
@@ -51,10 +52,9 @@ async function downloadAndStore(db: Firestore, storage: FirebaseStorage, photoId
     bytes = await getBytes(ref(storage, cloud.storagePath), MAX_PHOTO_BYTES);
   } catch (error) {
     // This preserves direct Storage reads as the normal path. The fallback has an identical paired-
-    // device authorization check and returns an unpersisted five-minute URL for browsers whose Storage
-    // XHR transport fails before receiving any response.
+    // device authorization check and is used only when Storage XHR fails before receiving a response.
     if ((error as { code?: string } | undefined)?.code !== 'storage/retry-limit-exceeded') throw error;
-    bytes = await downloadViaShortLivedUrl(cloud, photoId);
+    bytes = await downloadViaCallable(cloud, photoId);
   }
   const blob = new Blob([bytes], { type: cloud.mimeType });
   const file = new File([blob], cloud.filename || `photo-${photoId}`, { type: cloud.mimeType });
@@ -92,9 +92,10 @@ async function processOne(db: Firestore, storage: FirebaseStorage, photoId: stri
   const queueId = `photo:${photoId}`;
   try {
     const [already, existing] = await Promise.all([cloudPhotoMapRepo.get(photoId), syncQueueRepo.get(queueId)]);
-    // A terminal failure is deliberately not revived by duplicate initial snapshots or page reloads;
-    // subsequent uploads receive a new photo ID. This keeps the six-attempt cap real.
-    if (already || existing?.status === 'failed') return;
+    const existingPayload = existing?.payload as { retryRevision?: number } | undefined;
+    // A failed item gets one new retry cycle only when a newer sync implementation explicitly bumps
+    // RETRY_REVISION. Ordinary snapshots/reloads still cannot revive the same terminal failure forever.
+    if (already || (existing?.status === 'failed' && existingPayload?.retryRevision === RETRY_REVISION)) return;
     await downloadAndStore(db, storage, photoId, cloud);
     await syncQueueRepo.remove(queueId).catch(() => undefined);
   } catch (e) {
@@ -106,7 +107,7 @@ async function processOne(db: Firestore, storage: FirebaseStorage, photoId: stri
       domain: 'photo',
       op: 'create',
       direction: 'inbox',
-      payload: { photoId, cloud },
+      payload: { photoId, cloud, retryRevision: RETRY_REVISION },
       attempts,
       lastError: message,
       status: attempts >= MAX_ATTEMPTS ? 'failed' : 'pending',

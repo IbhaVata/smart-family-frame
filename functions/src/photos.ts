@@ -101,11 +101,9 @@ export const confirmPhotoSynced = onCall<{ familyId: string; photoId: string }>(
   return { ok: true };
 });
 
-/**
- * Produces a narrowly scoped, short-lived Storage URL for the paired Frame. Normally the Frame reads
- * Storage directly under Storage Rules; this callable is used only when that browser's authenticated
- * XHR transport cannot complete. The URL is never written to Firestore and expires after five minutes.
- */
+/** Downloads the bytes for a paired Frame only when its browser cannot complete a direct Storage XHR.
+ *  The normal path remains Storage Rules -> Frame; this authenticated callable is the transport
+ *  fallback and applies the same target-device and size checks before reading the same Storage object. */
 export const getPhotoDownloadUrl = onCall<{ familyId: string; photoId: string }>(async (request) => {
   const deviceUid = requireUid(request);
   const { familyId, photoId } = request.data ?? {};
@@ -117,10 +115,8 @@ export const getPhotoDownloadUrl = onCall<{ familyId: string; photoId: string }>
   if (photo.familyId !== familyId || photo.authorizedDeviceUid !== deviceUid) {
     throw new HttpsError('permission-denied', 'Not authorized for this photo.');
   }
-  const [url] = await storage.bucket().file(photo.storagePath).getSignedUrl({
-    action: 'read',
-    version: 'v4',
-    expires: Date.now() + 5 * 60_000,
-  });
-  return { url };
+  if (photo.size <= 0 || photo.size > MAX_PHOTO_BYTES) throw new HttpsError('failed-precondition', 'Photo size is invalid.');
+  const [bytes] = await storage.bucket().file(photo.storagePath).download();
+  if (bytes.byteLength > MAX_PHOTO_BYTES) throw new HttpsError('data-loss', 'Stored photo exceeds the allowed size.');
+  return { bytesBase64: bytes.toString('base64') };
 });
