@@ -11,6 +11,7 @@ import { Button, Select, TextInput, Toggle, Segmented, SettingRow, ConfirmDialog
 import { PHOTO_INTERVAL_PRESETS, isPresetInterval, clampPhotoInterval, describeInterval, MIN_PHOTO_INTERVAL_SEC } from './settings';
 import { parseBackupText, backupFilename, type BackupFile } from './backup';
 import { formatBytes } from '@/utils/files';
+import { RemoteSharingSection } from './RemoteSharingSection';
 
 function FrameNameSetting() {
   const settings = useStore(settingsStore);
@@ -223,6 +224,8 @@ export function SettingsPage() {
           <Segmented<NightModeType> value={settings.nightModeType} onChange={(v) => set('nightModeType', v)} options={[{ value: 'clock', label: 'Night clock' }, { value: 'black', label: 'Black screen' }]} />
         </SettingRow>
       </div>
+
+      <RemoteSharingSection />
 
       <div className="card">
         <h2>Household</h2>

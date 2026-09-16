@@ -16,6 +16,34 @@ export const householdEntriesStore = createStore<HouseholdDailyEntry[]>([]);
 export const householdPaymentsStore = createStore<HouseholdPayment[]>([]);
 export const householdServiceSettingsStore = createStore<HouseholdServiceSettings[]>([]);
 export const statusStore = createStore<AppStatus>({ ready: false, storage: 'indexeddb', persisted: null });
+
+export type CloudStatus = 'not_configured' | 'not_paired' | 'connecting' | 'connected' | 'offline' | 'error';
+export interface RemoteSharingMember {
+  uid: string;
+  displayName: string;
+  role: 'OWNER' | 'MEMBER';
+  status: 'ACTIVE' | 'REVOKED';
+}
+export interface RemoteSharingState {
+  status: CloudStatus;
+  frameId: string | null;
+  familyId: string | null;
+  familyName: string | null;
+  lastSyncAt: number | null;
+  pendingCount: number;
+  errorMessage: string | null;
+  members: RemoteSharingMember[];
+}
+export const remoteSharingStore = createStore<RemoteSharingState>({
+  status: 'not_configured',
+  frameId: null,
+  familyId: null,
+  familyName: null,
+  lastSyncAt: null,
+  pendingCount: 0,
+  errorMessage: null,
+  members: [],
+});
 export const viewStore = createStore<{ screen: Screen; tab: Tab }>({ screen: 'loading', tab: 'frame' });
 export const activeRemindersStore = createStore<ActiveReminder[]>([]);
 
