@@ -39,7 +39,7 @@ The existing Frame app is untouched at the repo root. V2 adds four new top-level
 ```
 shared/              Dependency-free TypeScript: V2 domain types + the household calculation engine
                       (canonical copy — see "Why shared/ exists" below)
-functions/            Cloud Functions (TypeScript, Node 20, Firebase Functions v2)
+functions/            Cloud Functions (TypeScript, Node 22, Firebase Functions v2)
 family-app/           The Family PWA (React + TypeScript + Vite, its own package.json)
 firebase-tests/       Emulator-based Firestore/Storage security rules tests
 firestore.rules

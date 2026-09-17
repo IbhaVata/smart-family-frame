@@ -1,6 +1,6 @@
 /**
  * Thin wrapper around the official Meta WhatsApp Business Cloud API (never WhatsApp Web automation or
- * unofficial libraries — V2 build §48). Uses Node 20's built-in `fetch`, no extra HTTP dependency.
+ * unofficial libraries — V2 build §48). Uses Node 22's built-in `fetch`, no extra HTTP dependency.
  */
 import { GRAPH_API_BASE, WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID } from './config.js';
 
